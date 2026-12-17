@@ -12616,7 +12616,7 @@ function kmRowHtml(j, today){
   return `<div class="kmr${terbuka?' km-open':''}${soon?' soon':''}" data-job-row="${id}">
     <div class="kmr-d"><b>${d?d.getDate():'–'}</b><span>${d?MONTH_NAMES[d.getMonth()].slice(0,3).toUpperCase():''}</span></div>
     <div class="kmr-main">
-      <div class="kmr-t">${escapeHtml(title)}${j.biodataMenunggu&&isAdmin()?'<span class="bm-tag">Menunggu biodata</span>':''}</div>
+      <div class="kmr-t"><span class="kmr-tt">${escapeHtml(title)}</span>${j.biodataMenunggu&&isAdmin()?'<span class="bm-tag">Menunggu biodata</span>':''}</div>
       <div class="kmr-s">${rel?'<b class="kmr-rel">'+rel+'</b> · ':''}${escapeHtml(sub)}</div>
       <div class="kmr-b">
         <button type="button" class="km-chip ${st.cls}" data-km-toggle="${id}" aria-expanded="${terbuka?'true':'false'}" title="Ketuk untuk melihat / mengubah status"><span class="km-lbl">${escapeHtml(lbl)}</span>${st.extra?`<span class="km-more">+${st.extra}</span>`:''}</button>
@@ -27899,7 +27899,7 @@ function stBody(){
     while(y<ey||(y===ey&&m<=em)){all.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++;}}
     const ms=all.slice(-12), W=360, H=170, pl=6, base=140, top=14, sw=(W-pl*2)/ms.length;
     const vals=ms.map(x=>bm.get(x)||{c:0,o:0,b:0}), mx=Math.max(1,...vals.map(v=>adm?Math.max(v.o,v.b):v.c));
-    const bw=Math.min(adm?11:20,sw/(adm?2.6:1.5));
+    const bw=Math.min(adm?(ms.length<=3?30:20):(ms.length<=3?44:28),sw/(adm?2.6:1.5));
     const svg=`<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tren bulanan">`+[0,.5,1].map(t=>`<line x1="${pl}" x2="${W-pl}" y1="${base-(base-top)*t}" y2="${base-(base-top)*t}" stroke="#f0e1a0" stroke-dasharray="3 4"/>`).join('')
       +ms.map((key,i)=>{const v=vals[i],cx=pl+sw*i+sw/2,hh=x=>Math.max(x>0?2:0,x/mx*(base-top));
         const lbl=MONTH_NAMES[Number(key.slice(5))-1].slice(0,3)+(ms.length>6?'':' '+key.slice(2,4));
@@ -28059,7 +28059,7 @@ header.topbar .sync-dot:focus-visible{outline-color:#241c06;}
   const piu=a=>sum(a,j=>j.statusPembayaran==='Lunas'?0:Math.max(0,hitungSisaPembayaran(j)));
   const dlt=(c,p,neu)=>p?`<span class="${neu?'st-na':c>=p?'st-up':'st-dn'}">${c>=p?'▲':'▼'} ${Math.abs(Math.round((c-p)/Math.abs(p)*100))}%</span>`:'<span class="st-na">-</span>';
   const sec=(i,t,d,b,x)=>`<div class="card st-sec${x||''}"><h3>${ic(i)} ${t}</h3><p class="rekap-desc">${d}</p>${b}</div>`;
-  const tbl=(head,rows)=>`<div class="st-scroll"><table class="st-tbl"><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const tbl=(head,rows)=>`<div class="st-scroll"><table class="st-tbl${head[1]==='Klien'?' st-klien':''}"><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
   function flt(){const [ra,rb]=stRange();return {ra,rb,inR:d=>stPeriod==='all'||(d&&(!ra||d>=ra)&&(!rb||d<=rb)),okF:j=>(!stVendor||j.vendor===stVendor)&&(!stJenis||j.jenisAcara===stJenis)};}
   function agg(){const {inR,okF}=flt(), A=jobs.filter(j=>okF(j)&&j.tanggalAcara), L=A.filter(j=>inR(j.tanggalAcara)), bm=new Map(), by=new Map();
     A.forEach(j=>{const m=j.tanggalAcara.slice(0,7);[[bm,m],[by,m.slice(0,4)]].forEach(([M,k])=>{const o=M.get(k)||{c:0,o:0,b:0};o.c++;o.o+=om(j);o.b+=br(j);M.set(k,o);});});
@@ -28090,7 +28090,7 @@ header.topbar .sync-dot:focus-visible{outline-color:#241c06;}
     if(adm){
       const cm=new Map();L.forEach(j=>{const nm=(j.namaKlien||'').trim();if(!nm)return;const k=nm.toLowerCase(),o=cm.get(k)||{nm,c:0,o:0,last:''};o.c++;o.o+=om(j);if((j.tanggalAcara||'')>o.last)o.last=j.tanggalAcara;cm.set(k,o);});
       const cr=[...cm.values()].sort((a,b)=>b.o-a.o).slice(0,10), tot=sum(L,om), t3=cr.slice(0,3).reduce((s,r)=>s+r.o,0);
-      if(cr.length) h+=sec('user','Klien Teratas','10 klien dengan total belanja terbesar pada periode ini.',tbl(['#','Klien','Job','Total','Terakhir'],cr.map((r,i)=>[i+1,esc(r.nm),r.c,sr(r.o),r.last?fmtTgl(r.last):'-']))+`<div class="rekap-hint" style="margin-top:10px">3 klien teratas menyumbang <b>${pc(t3,tot)}%</b> dari omzet.</div>`);
+      if(cr.length) h+=sec('user','Klien Teratas','10 klien dengan total belanja terbesar pada periode ini.',tbl(['#','Klien','Job','Total','Terakhir'],cr.map((r,i)=>[i+1,esc(r.nm)+(r.last?`<span class="st-sub">Terakhir ${new Date(r.last+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'2-digit'})}</span>`:''),r.c,sr(r.o),r.last?fmtTgl(r.last):'-']))+`<div class="rekap-hint" style="margin-top:10px">3 klien teratas menyumbang <b>${pc(t3,tot)}%</b> dari omzet.</div>`);
     }
     const tk=tasks.filter(t=>inR(t.tanggal)&&(adm||String(t.userId)===String(currentUserId)||t.username===currentUsername));
     if(tk.length){
@@ -28459,6 +28459,83 @@ pasang();
 tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=currentUserId;anggota();sambung();hitung();setInterval(function(){if(!isOpen)hitung()},90000)}},2500);
 })();
 </script>
+
+<style id="kmPolish3">
+/* ===== Perapian tampilan v3 (dimuat paling akhir agar menang atas aturan lama) ===== */
+
+/* A. Tabel statistik (Klien Teratas dan sejenisnya) */
+.st-tbl{font-variant-numeric:tabular-nums}
+.st-tbl.st-klien th:nth-child(2),
+.st-tbl.st-klien td:nth-child(2){text-align:left}
+.st-tbl.st-klien td:nth-child(2){white-space:normal; min-width:120px; line-height:1.3; font-weight:600; overflow-wrap:anywhere}
+.st-tbl.st-klien td:first-child,
+.st-tbl.st-klien th:first-child{width:30px; color:var(--ink-soft); font-weight:700}
+.st-tbl.st-klien td:nth-child(3),
+.st-tbl.st-klien th:nth-child(3){width:44px}
+.st-sub{display:none}
+@media(max-width:560px){
+  .st-tbl{font-size:12.5px}
+  .st-tbl th,.st-tbl td{padding:8px 5px}
+  .st-tbl.st-klien td:nth-child(2){min-width:0}
+  .st-tbl.st-klien .st-sub{display:block; margin-top:2px; font-size:11px; font-weight:500; color:var(--ink-soft)}
+  .st-tbl.st-klien th:last-child,
+  .st-tbl.st-klien td:last-child{display:none}
+}
+
+/* B. Kartu Daftar Job di HP */
+@media(max-width:640px){
+  .kmr-t{display:flex; align-items:center; gap:6px; overflow:visible; text-overflow:clip}
+  .kmr-tt{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .kmr-t .bm-tag{flex:none; margin:0; padding:1px 7px; font-size:10.5px}
+  .kmr-b{gap:10px}
+  .kmr .km-chip{flex:0 1 auto; min-width:0; max-width:none}
+  .kmr .km-chip .km-lbl{min-width:4.6em}
+  .kmr-amt{display:flex; flex-direction:column; align-items:flex-end; gap:1px; line-height:1.15}
+  .kmr-amt small{display:block; margin:0}
+}
+
+/* C. Daftar Job di tablet dan laptop kecil: baris jadi kartu dua tingkat,
+      jadi kolom Bayar tidak lagi tertutup kolom Aksi */
+@media(min-width:821px) and (max-width:1399px){
+  .card-wide .dj-scroll{overflow:visible}
+  .card-wide table.jobtable.dj{display:block; min-width:0; width:100%}
+  .card-wide table.jobtable.dj thead{display:none}
+  .card-wide table.jobtable.dj tbody{display:block}
+  .card-wide table.jobtable.dj tr.dj-row{
+    display:grid; grid-template-columns:150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;
+    column-gap:14px; row-gap:12px; align-items:start; padding:14px 16px; background:#fff;
+    border-bottom:1px solid #f6ecc0;
+  }
+  .card-wide table.jobtable.dj tr.dj-row:last-child{border-bottom:0}
+  .card-wide table.jobtable.dj tr.dj-row:hover{background:#fffbe9}
+  .card-wide table.jobtable.dj tr.dj-row.done{background:#fcfcf8}
+  .card-wide table.jobtable.dj tr.dj-row td{display:block; padding:0; border:0; background:transparent; min-width:0}
+  .card-wide table.jobtable.dj tr.dj-row.done td, .card-wide table.jobtable.dj tr.dj-row:hover td{background:transparent}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-tgl{grid-column:1; grid-row:1; min-width:0}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-klien{grid-column:2; grid-row:1; min-width:0}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-klien .dj-t2{display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-acara{grid-column:3 / 5; grid-row:1; min-width:0}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-act{
+    grid-column:5; grid-row:1 / span 2; align-self:center; position:static; box-shadow:none; padding:0; background:transparent;
+  }
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(n+4):nth-child(-n+8){grid-row:2; padding-top:12px; border-top:1px dashed #efe2a8}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(4){grid-column:1}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(5){grid-column:2}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(6){grid-column:3}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(7),
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(8){grid-column:4}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(n+4):nth-child(-n+8)::before{
+    display:block; margin-bottom:6px; font-size:10.5px; font-weight:700; letter-spacing:.9px; text-transform:uppercase; color:var(--ink-soft);
+  }
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(4)::before{content:"Edit"}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(5)::before{content:"Cetak"}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(6)::before{content:"Pengiriman"}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(7)::before{content:"Bayar"}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(8)::before{content:"Sisa"}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-num{text-align:left}
+  .card-wide table.jobtable.dj .dj-acts{flex-wrap:nowrap}
+}
+</style>
 
 </body>
 </html>
