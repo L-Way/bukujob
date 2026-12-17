@@ -1083,7 +1083,34 @@
   .ops-add{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px;}
   .ops-add input[type=text]{width:100%; box-sizing:border-box;}
   .ops-add .btn{grid-column:1 / -1;}
-  /* Briefing Hari-H */
+  /* Link isian klien */
+  .kl-box .kl-sub{font-size:12px; color:var(--ink-soft); margin:-2px 0 8px;}
+  .kl-link{font-size:12px; font-weight:700; background:#fff; border:1px dashed #e6d79a; border-radius:10px; padding:8px 10px; margin:6px 0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#4a4530;}
+  .kl-act{display:grid; gap:8px; margin-top:10px;}
+  .kl-act.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  .kl-act .btn{display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap;}
+  .kl-act .btn .ic{width:15px; height:15px;}
+  .kl-more{display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:10px; justify-content:center;}
+  .kl-more button{font:inherit; font-size:12px; font-weight:700; color:var(--ink-soft); background:none; border:0; padding:4px 0; cursor:pointer; text-decoration:underline; text-underline-offset:3px;}
+  .kl-diff{display:grid; gap:6px; margin:4px 0 2px;}
+  .kl-d{background:#fff; border:1px solid #eadfae; border-radius:10px; padding:8px 10px;}
+  .kl-dl{font-size:11px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:var(--ink-soft); margin-bottom:3px;}
+  .kl-dv{font-size:13px; display:grid; gap:2px; overflow-wrap:anywhere;}
+  .kl-dv s{color:#9a937a;}
+  .kl-dv b{color:var(--ink);}
+  .kl-warn{display:flex; gap:8px; align-items:flex-start; font-size:12px; line-height:1.45; background:#fff4d6; border:1px solid #f0d98a; border-radius:10px; padding:8px 10px; margin-top:8px; color:#6b4a06;}
+  .kl-warn .ic{width:15px; height:15px; flex:none; margin-top:1px;}
+  /* Booking Cepat */
+.jf-cepat-info{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--gold-soft,rgba(201,162,74,.14));border:1px solid var(--line,rgba(0,0,0,.1));font-size:13px}
+.jf-cepat-info span{flex:1 1 220px;color:var(--ink-soft)}
+.jf-cepat .cepat-sembunyi{display:none !important}
+.bm-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.bm-main{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0;cursor:pointer;color:inherit;font:inherit}
+.bm-main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-main small{display:block;color:var(--ink-soft)}
+.bm-btn{flex:none;padding:6px 12px}
+.bm-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(214,120,40,.16);color:#b8641a;vertical-align:middle;white-space:nowrap}
+/* Briefing Hari-H */
   .hh-box{margin-top:14px; border:1.5px solid #e6d79a; background:linear-gradient(180deg,#fffdf3,#fff); border-radius:16px; padding:14px; box-shadow:0 6px 18px -10px rgba(122,74,6,.35);}
   .hh-head{display:flex; align-items:center; gap:8px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--ink-soft); margin-bottom:10px;}
   .hh-head .ic{width:15px; height:15px;}
@@ -5759,11 +5786,20 @@ function kmFakta(j,projectId){
   const f={ref:j.id, name:(jenis+' '+siapa).trim(), client_name:(j.namaKlien||'').trim(), client_wa:wa?'62'+wa:'',
     event_date:kmTgl(j.tanggalAcara), event_end:kmTgl(getJobFinishDate(j))||kmTgl(j.tanggalAcara), event_time:/^\d{2}:\d{2}$/.test(j.jamAcara||'')?j.jamAcara:'',
     dp_amount:dp, paid_full:lunas, delivered:kirim.startsWith('Sudah'), delivery_method:/Dijemput/.test(kirim)?'jemput':/Diantar/.test(kirim)?'antar':'',
-    print_done:j.prosesCetak==='Selesai', pay_manual:!!j.manualStatusPembayaranSet};
+    print_done:j.prosesCetak==='Selesai', edit_done:j.prosesEdit==='Selesai', pay_manual:!!j.manualStatusPembayaranSet, village:(typeof desaDisplay==='function'?desaDisplay(j):(j.desa||'')).trim()};
+  // delivered / print_done / edit_done hanya NILAI AWAL saat proyek baru dibuat di Meja Kaone. Setelah itu Edit, Cetak, dan Antar/Jemput diatur dari Meja Kaone.
   if(lunas) f.paid_amount=Math.max(0,t.harga-dp);
   if(projectId) f.project_id=projectId;
   return f;
 }
+// Tanda tangan fakta untuk mendeteksi perubahan. Nilai awal (delivered/print_done/edit_done) tidak dihitung, karena setelah tersambung ketiganya ikut Meja Kaone.
+const KM_AWAL=['delivered','print_done','edit_done'];
+function kmSigFakta(f){ const o=Object.assign({},f); KM_AWAL.forEach(k=>{ delete o[k]; }); return JSON.stringify(o); }
+function kmSigNorm(x){ if(!x) return ''; try{ const o=JSON.parse(x); KM_AWAL.forEach(k=>{ delete o[k]; }); return JSON.stringify(o); }catch(e){ return String(x); } }
+// Edit, Cetak, dan Antar/Jemput diatur dari Meja Kaone untuk job yang sudah tersambung (dan Lacaknya menyala)
+const KM_FIELD_MK=['prosesEdit','prosesCetak','pengiriman'];
+function kmTerkunci(j,field){ return !!(j&&j.kmPid&&!j.kmOff&&isAdmin()&&kmGet(KM_ON)==='1'&&kmKey()&&(!field||KM_FIELD_MK.indexOf(field)>=0)); }
+const KM_KUNCI_TIP='Diatur dari Meja Kaone: ubah di sana, di sini akan ikut otomatis';
 // job lama yang sudah selesai & lunas tidak otomatis dibuat di Meja Kaone (bisa manual dari Detail Job)
 function kmLayak(j){
   if(j.kmSkip||j.kmOff) return false;   // Lacak dimatikan -> dilewati diam-diam (bukan galat, tidak dihitung gagal)
@@ -5779,18 +5815,36 @@ const kmLinkProgres=j=>j&&j.kmToken&&!j.kmOff?kmBase()+'#/t/'+j.kmToken:'';
 function kmSimpan(j,stages,qa){
   const s={}; (stages||[]).forEach(x=>{ s[x.key]=x.status; });
   j.kmStat={s:s,q:qa==null?null:qa};
-  if(s.edit==='selesai'&&j.prosesEdit!=='Selesai'){ j.prosesEdit='Selesai'; j.kmEditAuto=1; return true; }
-  return false;
+  // Meja Kaone adalah sumber untuk Edit, Cetak, dan Antar/Jemput: Rekap Job mengikuti (selesai atau dilewati = selesai)
+  const sudah=k=>s[k]==='selesai'||s[k]==='lewati';
+  let ubah=false;
+  if(s.edit!==undefined){
+    const v=sudah('edit')?'Selesai':'Belum Selesai';
+    if(j.prosesEdit!==v){ j.prosesEdit=v; ubah=true; }
+    if(v==='Selesai') j.kmEditAuto=1; else delete j.kmEditAuto;
+  }
+  if(s.cetak!==undefined){
+    const v=sudah('cetak')?'Selesai':'Belum Selesai';
+    if(j.prosesCetak!==v){ j.prosesCetak=v; ubah=true; }
+  }
+  if(s.antar!==undefined){
+    const done=sudah('antar');
+    if(done||j.pengiriman){   // metode (diantar/dijemput) tetap dari Rekap Job; hanya Sudah/Belum yang ikut Meja Kaone
+      const v=buildPengirimanValue(pengirimanMetode(j.pengiriman),done);
+      if(j.pengiriman!==v){ j.pengiriman=v; ubah=true; }
+    }
+  }
+  return ubah;
 }
 // kirim satu job; bila gagal, pesannya disimpan di job supaya terlihat di Detail Job
 // hasil: true = terkirim & berubah, false = tidak ada perubahan, 'off' = Lacak proyek mati (dilewati)
 async function kmKirim(j,paksa,projectId){
-  const f=kmFakta(j,projectId), sig=JSON.stringify(f);
-  if(!paksa&&j.kmSig===sig) return false;
-  if(!paksa&&j.kmErrSig===sig&&Date.now()-(j.kmErrAt||0)<600000) return false;
+  const f=kmFakta(j,projectId), sig=kmSigFakta(f);
+  if(!paksa&&kmSigNorm(j.kmSig)===sig) return false;
+  if(!paksa&&kmSigNorm(j.kmErrSig)===sig&&Date.now()-(j.kmErrAt||0)<600000) return false;
   try{
-    const d=await kmCall('/jobs/sync',{method:'POST',body:f});
-    j.kmPid=d.project_id; j.kmToken=d.track_token; j.kmSig=JSON.stringify(kmFakta(j)); j.kmSkip=false;
+    const d=await kmCall('/jobs/sync',{method:'POST',body:paksa?Object.assign({rename:true},f):f});
+    j.kmPid=d.project_id; j.kmToken=d.track_token; j.kmSig=kmSigFakta(kmFakta(j)); j.kmSkip=false;
     delete j.kmErr; delete j.kmErrAt; delete j.kmErrSig; kmSimpan(j,d.stages,null);
     return true;
   }catch(e){
@@ -5810,7 +5864,7 @@ async function kmSinkron(opts){
     for(const j of jobs){
       if(n>=30||kmFatal) break;
       if(!kmLayak(j)) continue;
-      { const sg=JSON.stringify(kmFakta(j)); if(j.kmSig===sg||(j.kmErrSig===sg&&Date.now()-(j.kmErrAt||0)<600000)) continue; }   // tidak berubah / sedang jeda galat: lewati tanpa dihitung ke batas 30
+      { const sg=kmSigFakta(kmFakta(j)); if(kmSigNorm(j.kmSig)===sg||(kmSigNorm(j.kmErrSig)===sg&&Date.now()-(j.kmErrAt||0)<600000)) continue; }   // tidak berubah / sedang jeda galat: lewati tanpa dihitung ke batas 30
       n++;
       try{ const h=await kmKirim(j,false); if(h===true) ubah++; else if(h==='off') lewat++; }catch(e){ gagal++; }
     }
@@ -6930,15 +6984,18 @@ function cetakRecalc(fromVendor){
   if(fromVendor && !lines.length) return;
   const shia=(f.elements['vendor']?.value==='Shia Makeup') ? modalShiaCetak(sel,total) : null;
   const modal=shia||0;
-  const biaya=modal?0:bulatModal(total);
+  // Paket cetak Shia Makeup masuk ke Biaya Cetak (bukan Harga Paket Vendor). Harga Paket Vendor tidak diubah,
+  // kecuali isinya hasil isi-otomatis versi lama (sama dengan angka paket) -> dikosongkan agar tidak terhitung dua kali.
+  const biaya=modal?modal:bulatModal(total);
   f.elements['biayaCetak'].value=fmtRibuan(biaya);
-  if(modal && f.elements['setoranShia']) f.elements['setoranShia'].value=fmtRibuan(modal);
+  const sv=f.elements['setoranShia'];
+  if(modal && sv){ const cur=parseRibuan(sv.value); if(cur>0&&(cur===modal||cur===HARGA_CETAK.shia350||cur===HARGA_CETAK.shia400)){ sv.value=''; } }
   const ta=f.elements['deskripsiPaket'];
   const base=cetakBuangBaris(ta.value);
   ta.value=lines.length ? (base?base+'\n':'')+lines.join('\n') : base;
   ta.rows=Math.max(3,Math.min(10,ta.value.split('\n').length+1));
   const h=document.getElementById('cetakHint');
-  if(h) h.textContent = !lines.length ? '' : modal ? `Paket Shia Makeup terdeteksi: Harga Paket Vendor terisi ${fmtRp(modal)} (hitungan ${fmtRp(total)}), Biaya Cetak ${fmtRp(0)}.` : `Biaya Cetak terisi ${fmtRp(biaya)} (hitungan ${fmtRp(total)}, dibulatkan ke atas per ${fmtRp(KELIPATAN_MODAL)}).`;
+  if(h) h.textContent = !lines.length ? '' : modal ? `Paket Shia Makeup terdeteksi: Biaya Cetak terisi ${fmtRp(modal)} (hitungan ${fmtRp(total)}). Harga Paket Vendor tidak diubah.` : `Biaya Cetak terisi ${fmtRp(biaya)} (hitungan ${fmtRp(total)}, dibulatkan ke atas per ${fmtRp(KELIPATAN_MODAL)}).`;
   updateCalc();
 }
 function cetakInput(e){
@@ -7307,8 +7364,8 @@ function pengirimanFieldHtml(d){
       </div>
     </div>
     <div>
-      <label>Status Pengiriman</label>
-      <select id="pengirimanStatusSelect" onchange="refreshJfBadges()">
+      <label>Status Pengiriman${kmTerkunci(d)?' <span class="lbl-note">(diatur dari Meja Kaone)</span>':''}</label>
+      <select id="pengirimanStatusSelect" onchange="refreshJfBadges()"${kmTerkunci(d)?` disabled title="${KM_KUNCI_TIP}"`:''}>
         <option value="Belum" ${!sudah?'selected':''}>Belum</option>
         <option value="Sudah" ${sudah?'selected':''}>Sudah</option>
       </select>
@@ -7967,6 +8024,7 @@ function normalizeJobsWhitespace(list){
 let jobs = normalizeJobsWhitespace(loadJobs());
 let currentView = 'beranda';
 let editingId = null;
+let formCepat = false, formCepatAsal = false;   // form Input Job dibuka dalam mode Booking Cepat (kolom diringkas)
 let calMonth = new Date().getMonth();
 let calYear = new Date().getFullYear();
 let rekapTab = 'bulan';
@@ -10712,6 +10770,7 @@ function navigate(view, opts){
   if(view==='pesanan' && typeof psnRibbonTutup==='function') psnRibbonTutup();
   // Pesanan yang sedang dikonfirmasi hanya berlaku selama form yang dibuka dari tombol "Konfirmasi Booking"
   if(!(view==='form' && opts && opts.pesanan)) pendingPesanan = null;
+  if(view==='form') formCepat = formCepatAsal = !!(opts && opts.cepat);
   // Urutan ini dipakai untuk menentukan arah animasi "berjalan pindah" (lihat
   // playAppTransition): kalau tab tujuan ada di sebelah kanan tab sebelumnya
   // di menu bawah, halaman baru masuk dari kanan, begitu juga sebaliknya.
@@ -10995,6 +11054,7 @@ function viewBeranda(){
       <p class="dash-next-meta">Job yang akan datang akan muncul di sini.</p>
       <div class="dash-actions">
         <button type="button" class="dash-btn gold admin-only" id="btnInputJob">Tambah job</button>
+        <button type="button" class="dash-btn line admin-only" id="btnBookingCepat">Booking cepat</button>
       </div>
     </section>`;
     }
@@ -11031,6 +11091,7 @@ function viewBeranda(){
       <ul class="dash-det">${rows}</ul>
       <div class="dash-actions">
         <button type="button" class="dash-btn gold admin-only" id="btnInputJob">Tambah job</button>
+        <button type="button" class="dash-btn line admin-only" id="btnBookingCepat">Booking cepat</button>
         <button type="button" class="dash-btn line" data-view-job="${nextJob.id}">Lihat detail</button>
       </div>
     </section>`;
@@ -11101,6 +11162,8 @@ function viewBeranda(){
           ${weekHtml}
 
           ${bkBerandaHtml()}
+
+          ${bmBerandaHtml()}
 
           ${tgBerandaHtml()}
         </div>
@@ -11308,6 +11371,12 @@ function plNormalizeCore(sourceKey, f){
         if(hari==='2') out.jenis = 'Margondang 2 Hari';
         else if(hari==='3'){ out.jenis = 'Lainnya'; out.jenisLain = 'Margondang 3 Hari'; }
         else out.jenis = 'Margondang 1 Hari';
+        // Acara 2-3 hari berurutan: tanggal selesai = tanggal mulai + (hari - 1), agar kalender dan "7 hari ke depan" benar.
+        { const nHari = parseInt(hari, 10);
+          if(out.tanggal && nHari>1 && out.tanggal.start && out.tanggal.end===out.tanggal.start){
+            const d = new Date(out.tanggal.start+'T00:00:00'); d.setDate(d.getDate()+nHari-1);
+            out.tanggal.end = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+          } }
         { const ws = plParseWaktu(f['Waktu Selesai Acara (Perkiraan)']) || plParseWaktu(f['Waktu Selesai Acara']);
           if(ws) det('waktuSelesai', ws); }
         det('konsepPakaian', g('Konsep Pakaian') || g('Adat/Konsep Pakaian'));
@@ -11665,6 +11734,7 @@ function plApplyToForm(form, data){
    ['Titik Koordinat','#koordinatInput'],['Paket','[name="paket"]'],['Penghasilan','[name="penghasilan"]']
   ].forEach(([l,sel])=>{ const v = val(sel); if(!v || v==='0') kosong.push(l); });
   if(kosong.length) info.push('Masih kosong (tidak ada di data pricelist): ' + kosong.join(', ') + '.');
+  setTimeout(function(){ try{ jobHitungDiskonVoucher(false); }catch(_){} }, 150);   // hitung diskon dari voucher (kalau ada kodenya)
   return { filled, review, info, failed, autoSel, kosong };
 }
 
@@ -11793,8 +11863,8 @@ function buildJobFormHtml(j){
 
       </section>
       <section class="jf-sec"><div class="jf-sec-h" onclick="toggleJfSection(this.parentElement)"><span class="jf-ico">${ic('settings')}</span><div class="jf-sec-htx"><h3>Proses &amp; Vendor</h3><p>Progres edit dan cetak, vendor asal job, dan tim yang mengerjakan.</p></div><span class="jf-chevron">${ic('arrow-up')}</span></div><div class="form-grid jf-body jf-panel">
-        <div><label>Proses Edit</label><select name="prosesEdit">${opt(['Belum Selesai','Selesai'], d.prosesEdit)}</select></div>
-        <div><label>Proses Cetak</label><select name="prosesCetak">${opt(['Belum Selesai','Selesai'], d.prosesCetak)}</select></div>
+        <div><label>Proses Edit${kmTerkunci(d)?' <span class="lbl-note">(diatur dari Meja Kaone)</span>':''}</label>${kmTerkunci(d)?`<select disabled title="${KM_KUNCI_TIP}">${opt(['Belum Selesai','Selesai'], d.prosesEdit)}</select><input type="hidden" name="prosesEdit" value="${escapeHtml(d.prosesEdit||'Belum Selesai')}">`:`<select name="prosesEdit">${opt(['Belum Selesai','Selesai'], d.prosesEdit)}</select>`}</div>
+        <div><label>Proses Cetak${kmTerkunci(d)?' <span class="lbl-note">(diatur dari Meja Kaone)</span>':''}</label>${kmTerkunci(d)?`<select disabled title="${KM_KUNCI_TIP}">${opt(['Belum Selesai','Selesai'], d.prosesCetak)}</select><input type="hidden" name="prosesCetak" value="${escapeHtml(d.prosesCetak||'Belum Selesai')}">`:`<select name="prosesCetak">${opt(['Belum Selesai','Selesai'], d.prosesCetak)}</select>`}</div>
         <div>
           <label>Vendor Asal Job</label>
           <select name="vendor" onchange="onVendorChange(this)">
@@ -11817,6 +11887,7 @@ function buildJobFormHtml(j){
           <div class="form-grid">
             ${rpField('Penghasilan Dari Klien/Mitra','penghasilan',d.penghasilan)}
             ${rpField('Diskon (sesuai voucher)','diskon',d.diskon)}
+      <div class="full" style="margin-top:-4px;"><div class="field-hint" id="diskonVoucherHint" style="margin:0 0 6px;"></div><button type="button" class="btn btn-outline" data-hitung-voucher>Hitung dari voucher</button></div>
             ${rpField('DP (uang muka)','dp',d.dp)}
             <div>
               <label>Status Pembayaran</label>
@@ -11952,9 +12023,46 @@ function onHonorTimNominalInput(inp){
   updateCalc();
 }
 
+/* Booking Cepat: form yang sama, tapi hanya bagian yang perlu saat booking yang ditampilkan. Kolom lain tetap ada
+   (disembunyikan) supaya semua perhitungan form tetap jalan dan bisa dibuka lewat "Tampilkan semua kolom". */
+function jfCepatTerapkan(form){
+  const tampil = ['Hasil Cetak','Biodata Klien & Acara','Lokasi Acara'];
+  form.querySelectorAll('.jf-sec').forEach(sec=>{
+    const t = (sec.querySelector('.jf-sec-htx h3')||{}).textContent||'';
+    if(tampil.indexOf(t.trim())<0){ sec.classList.add('cepat-sembunyi'); return; }
+    sec.classList.add('open');
+  });
+  form.querySelectorAll('.bio-grp').forEach(g=>{
+    const h = ((g.querySelector('.bio-h')||{}).textContent||'').trim();
+    if(h==='Nama & Instagram' || g.classList.contains('bio-detail')) g.classList.add('cepat-sembunyi');
+  });
+  const jam = form.querySelector('#jamAcaraInput'); const jw = jam && jam.closest('.form-grid > div');
+  if(jw) jw.classList.add('cepat-sembunyi');
+  const dur = form.querySelector('#durasiHariHintWrap'); if(dur) dur.classList.add('cepat-sembunyi');
+  const btn = document.getElementById('btnCepatSemua');
+  if(btn) btn.addEventListener('click', ()=>{
+    formCepat = false;
+    const card = form.closest('.card'); if(card) card.classList.remove('jf-cepat');
+    form.querySelectorAll('.cepat-sembunyi').forEach(e=>e.classList.remove('cepat-sembunyi'));
+    btn.closest('.jf-cepat-info')?.remove();
+  });
+}
+// Setelah Booking Cepat disimpan: buat link isian klien dan tawarkan langsung mengirimnya.
+async function jfCepatLink(jobId){
+  const j = jobs.find(x=>String(x.id)===String(jobId)); if(!j) return;
+  const d = await klSimpan(j, false, true);
+  if(!d){ toast('Job tersimpan, tapi link isian belum bisa dibuat. Buat dari Detail Job.'); return; }
+  if(String(j.noWhatsapp||'').trim()){
+    if(confirm('Booking tersimpan dan link isian sudah dibuat.\n\nBuka WhatsApp untuk mengirim link ke klien sekarang?')) klAksi('wa', j.id);
+  }else{
+    copyToClipboard(klUrl(d.token), 'Booking tersimpan. Link isian klien disalin, tinggal kirim.');
+  }
+}
 function viewForm(){
   const j = editingId ? jobs.find(x=>x.id===editingId) : null;
-  return `<div class="card">${buildJobFormHtml(j)}</div>`;
+  const cepat = formCepat && !j;
+  const info = cepat ? `<div class="jf-cepat-info"><b>Booking Cepat</b><span>Cukup tanggal, jenis acara, nama/WhatsApp, alamat acara, dan hasil cetak. Setelah disimpan, link isian dibuat otomatis untuk dikirim ke klien. Isian klien nanti digabung lewat tombol Terapkan.</span><button type="button" class="btn btn-outline" id="btnCepatSemua">Tampilkan semua kolom</button></div>` : '';
+  return `<div class="card${cepat?' jf-cepat':''}">${info}${buildJobFormHtml(j)}</div>`;
 }
 /* ---------- Draf otomatis form job ----------
    Isian disimpan di perangkat ini setiap kali berubah, lalu dipulihkan kalau form terbuka lagi
@@ -12198,6 +12306,8 @@ function bindJobFormEvents(scopeEl, onDone){
       data.asalPesananId = pendPesanan.id;
     }
     let jobIdTersimpan = editingId;
+    const cepatBaru = !editingId && formCepatAsal && isAdmin();
+    if(cepatBaru) data.biodataMenunggu = true;   // job dari Booking Cepat: tampil di "Menunggu biodata" sampai isian klien diterapkan
     if(editingId){
       const idx = jobs.findIndex(x=>x.id===editingId);
       jobs[idx] = {...jobs[idx], ...data};
@@ -12209,6 +12319,7 @@ function bindJobFormEvents(scopeEl, onDone){
     toast(editingId ? 'Job berhasil diperbarui' : 'Job baru berhasil disimpan');
     if(pendPesanan){ pendingPesanan = null; pesananSelesaiDenganJob(pendPesanan, jobIdTersimpan); }
     editingId = null;
+    if(cepatBaru){ formCepatAsal = false; formCepat = false; setTimeout(()=>{ try{ jfCepatLink(jobIdTersimpan); }catch(e){} }, 400); }
     onDone('saved');
   });
   scopeEl.querySelector('#btnCancelForm')?.addEventListener('click', ()=>{
@@ -12420,6 +12531,7 @@ function viewDaftar(){
           </select>
           <button class="btn btn-outline" id="btnCopyPerBulan">${ic('clipboard')} Salin per Bulan</button>
         </div>
+        <button class="btn btn-outline admin-only" id="btnBookingCepat2" aria-label="Booking cepat">Booking Cepat</button>
         <button class="btn btn-primary admin-only" id="btnInputJob2" aria-label="Tambah job baru">+ Job Baru</button>
       </div>
     </div>
@@ -12504,7 +12616,7 @@ function kmRowHtml(j, today){
   return `<div class="kmr${terbuka?' km-open':''}${soon?' soon':''}" data-job-row="${id}">
     <div class="kmr-d"><b>${d?d.getDate():'–'}</b><span>${d?MONTH_NAMES[d.getMonth()].slice(0,3).toUpperCase():''}</span></div>
     <div class="kmr-main">
-      <div class="kmr-t">${escapeHtml(title)}</div>
+      <div class="kmr-t">${escapeHtml(title)}${j.biodataMenunggu&&isAdmin()?'<span class="bm-tag">Menunggu biodata</span>':''}</div>
       <div class="kmr-s">${rel?'<b class="kmr-rel">'+rel+'</b> · ':''}${escapeHtml(sub)}</div>
       <div class="kmr-b">
         <button type="button" class="km-chip ${st.cls}" data-km-toggle="${id}" aria-expanded="${terbuka?'true':'false'}" title="Ketuk untuk melihat / mengubah status"><span class="km-lbl">${escapeHtml(lbl)}</span>${st.extra?`<span class="km-more">+${st.extra}</span>`:''}</button>
@@ -12667,7 +12779,7 @@ function djRenderDesktop(wrap, list, filterSig){
     rows += `
     <tr class="dj-row${st.cls==='ok'?' done':''}" data-job-row="${escapeHtml(j.id)}">
       <td class="dj-tgl"><div class="dj-t1">${fmtTglJob(j)}</div><div class="dj-t2">${escapeHtml(djHari(j.tanggalAcara))}${rel.t?` <span class="dj-rel ${rel.c}">${escapeHtml(rel.t)}</span>`:''}</div></td>
-      <td class="dj-klien"><div class="dj-t1">${escapeHtml(j.namaKlien||'-')}</div><div class="dj-t2">#${j.noUrut}${mem && mem!==(j.namaKlien||'').trim() ? ' · '+escapeHtml(mem) : ''}</div></td>
+      <td class="dj-klien"><div class="dj-t1">${escapeHtml(j.namaKlien||'-')}${j.biodataMenunggu&&isAdmin()?'<span class="bm-tag">Menunggu biodata</span>':''}</div><div class="dj-t2">#${j.noUrut}${mem && mem!==(j.namaKlien||'').trim() ? ' · '+escapeHtml(mem) : ''}</div></td>
       <td class="dj-acara"><span class="dj-chip" style="--c:${col.accent}; --cb:${kwRgba(col.accent,.14)}"><i></i>${escapeHtml(jenis)}</span>${layananChipHtml(j)}<div class="dj-t2">${escapeHtml(lok)}</div></td>
       <td>${badgeSelect(j.id, 'prosesEdit', ['Belum Selesai','Selesai'], j.prosesEdit)}</td>
       <td>${badgeSelect(j.id, 'prosesCetak', ['Belum Selesai','Selesai'], j.prosesCetak)}</td>
@@ -12737,7 +12849,7 @@ function renderDaftarTable(){
       <tr data-job-row="${escapeHtml(j.id)}"${terbuka ? ' class="km-open"' : ''}>
         <td data-label="No">#${j.noUrut}</td>
         <td data-label="Tanggal">${fmtTglJob(j)}</td>
-        <td data-label="Klien">${escapeHtml(j.namaKlien||'-')}</td>
+        <td data-label="Klien">${escapeHtml(j.namaKlien||'-')}${j.biodataMenunggu&&isAdmin()?'<span class="bm-tag">Menunggu biodata</span>':''}</td>
         <td class="km-m km-menu"><button type="button" class="km-menubtn" data-km-menu="${escapeHtml(j.id)}" aria-label="Menu job" aria-haspopup="menu">${ic('nav-more')}</button></td>
         <td class="km-m km-sum">${escapeHtml(jenisTxt)} · ${escapeHtml(lokasiTxt)}</td>
         <td class="km-m km-stat"><button type="button" class="km-chip ${st.cls}" data-km-toggle="${escapeHtml(j.id)}" aria-expanded="${terbuka?'true':'false'}" title="Ketuk untuk melihat / mengubah status"><span class="km-lbl">${escapeHtml(st.label)}</span>${st.extra ? `<span class="km-more">+${st.extra}</span>` : ''}</button></td>
@@ -13069,8 +13181,9 @@ function badgeClassFor(field, value){
 }
 function badgeSelect(jobId, field, options, value){
   const cls = badgeClassFor(field, value);
-  return `<span class="badge-select-wrap ${cls}">
-    <select data-job-id="${jobId}" data-field="${field}" ${isAdmin()?'':'disabled'}>
+  const kunci = KM_FIELD_MK.indexOf(field)>=0 && kmTerkunci(jobs.find(x=>x.id===jobId));
+  return `<span class="badge-select-wrap ${cls}"${kunci?` title="${KM_KUNCI_TIP}"`:''}>
+    <select data-job-id="${jobId}" data-field="${field}" ${isAdmin()&&!kunci?'':'disabled'}>
       ${options.map(o=>`<option value="${o}" ${o===value?'selected':''}>${o}</option>`).join('')}
     </select>
   </span>`;
@@ -14435,6 +14548,317 @@ document.addEventListener('keydown',e=>{
   e.preventDefault(); const b=document.querySelector('[data-ops-add]'); if(b) opsTambah(b.dataset.opsAdd);
 });
 
+/* ========== Link isian klien (Detail Job, khusus Admin) ==========
+   Satu link per job (isi.html?k=TOKEN) yang dibagikan ke klien untuk melengkapi biodatanya sendiri.
+   - Data tetap (nama klien, jenis, tanggal, jam, paket, add-on) hanya DITAMPILKAN, terkunci.
+   - Klien hanya bisa mengisi kolom yang dibuka di klKolom(): kontak, lokasi, Instagram, Detail Acara.
+   - Isian klien TIDAK langsung mengubah job: masuk sebagai "menunggu persetujuan", Admin menekan Terapkan.
+   - Data link tinggal di tabel kaone_klien_link (lewat RPC khusus admin); halaman klien lewat edge function klien-form.
+   - Titik Koordinat tidak pernah diubah otomatis (dipakai jarak & pengingat berangkat); kalau lokasi berubah, Admin diingatkan. */
+const KL_HALAMAN = 'isi.html';
+let KL_DATA = {}, KL_OK = null;
+function klUrl(token){
+  let base = KL_HALAMAN;
+  try{ base = new URL(KL_HALAMAN, location.href).href.split('#')[0].split('?')[0]; }catch(e){}
+  return base + '?k=' + token;
+}
+function klKolom(j){
+  const jenis = j.jenisAcara || '', lain = j.jenisAcaraLain || '';
+  const grup = [];
+  // Data tetap dikunci kalau sudah terisi; kalau masih kosong, klien boleh mengisinya sendiri.
+  const kosong = [];
+  if(!String(j.namaKlien||'').trim()) kosong.push({k:'namaKlien', l:'Nama Klien', t:'text', v:'', p:'Nama lengkap'});
+  if(!String(j.tanggalAcara||'').trim()) kosong.push({k:'tanggalAcara', l:'Tanggal Acara', t:'date', v:''});
+  if(!String(j.jamAcara||'').trim()) kosong.push({k:'jamAcara', l:'Waktu Acara', t:'time', v:''});
+  if(kosong.length) grup.push({g:'Data acara yang belum terisi', f:kosong});
+  const kontak = [];
+  if(isJenisMempelai(jenis)) kontak.push({k:'namaMempelai', l:'Nama Kedua Mempelai', t:'text', v:String(j.namaMempelai||'').trim(), p:'Nama pasangan'});
+  kontak.push({k:'noWhatsapp', l:'No. WhatsApp', t:'tel', v:String(j.noWhatsapp||'').trim(), p:'08xxxxxxxxxx'});
+  grup.push({g:'Kontak', f:kontak});
+  grup.push({g:'Lokasi acara', f:[
+    {k:'dusun', l:'Dusun (jika ada)', t:'text', v:String(j.dusun||'').trim(), p:'Contoh: Dusun II Sukamaju'},
+    {k:'desa', l:'Desa / Kelurahan', t:'text', v:String(j.desa||'').trim()},
+    {k:'kecamatan', l:'Kecamatan', t:'text', v:String(j.kecamatan||'').trim()},
+    {k:'kabupaten', l:'Kabupaten / Kota', t:'text', v:String(j.kabupaten||'').trim()},
+    {k:'provinsi', l:'Provinsi', t:'text', v:String(j.provinsi||'').trim()},
+    {k:'linkMaps', l:'Titik lokasi acara di peta', h:'Pakai lokasi Anda saat ini, pilih di peta, atau tempel link Google Maps.', t:'url', pk:'koordinat', v:String(j.linkMaps||'').trim(), p:'https://maps.google.com/...'},
+    {k:'koordinat', l:'Titik koordinat lokasi acara', t:'coord', ui:0, v:String(j.koordinat||'').trim()},
+  ]});
+  const igList = Array.isArray(j.instagramList) ? j.instagramList : [];
+  const roles = igList.length ? igList.map(x=>x.role) : getInstagramRoles(jenis);
+  if(roles.length){
+    const generic = roles.length===1 && roles[0]==='Instagram';
+    grup.push({g:'Instagram', f:roles.map(r=>{
+      const it = igList.find(x=>x.role===r);
+      return {k:'ig:'+r, l:generic?'Username Instagram':('Instagram '+igRoleLabel(r)), t:'text', v:it&&it.username?('@'+igUsername(it.username)):'', p:'@username'};
+    })});
+  }
+  if(jenis){
+    const vals = j.detailAcara || {};
+    const f = detailAcaraSkema(jenis, lain, vals).filter(x=>x.key!=='kodeVoucher').map(x=>{
+      if(x.key==='pemilihanFoto') return {k:'da:pemilihanFoto', l:x.label, h:'Siapa yang memilih foto untuk diedit dan dicetak?', t:'select', o:[{v:'Pengantin',l:'Pengantin'},{v:'Fotografer',l:'Fotografer'}], v:String(vals.pemilihanFoto==null?'':vals.pemilihanFoto).trim()};
+      return {k:'da:'+x.key, l:x.label, t:x.type==='textarea'?'textarea':(x.type==='time'?'time':'text'), v:String(vals[x.key]==null?'':vals[x.key]).trim(), p:x.placeholder||''};
+    });
+    Object.keys(vals).filter(k=>k.indexOf('x_')===0 && !detailEkstraKeuangan((j.detailAcaraEkstra&&j.detailAcaraEkstra[k])||k)).forEach(k=>{
+      f.push({k:'dx:'+k, l:(j.detailAcaraEkstra&&j.detailAcaraEkstra[k])||k, t:'textarea', v:String(vals[k]==null?'':vals[k]).trim()});
+    });
+    if(f.length) grup.push({g:'Detail acara'+(jenis==='Lainnya'?'':' · '+jenis), f});
+  }
+  // Pengiriman foto: hanya selama fotonya belum sampai ke klien.
+  if(!pengirimanSudah(j.pengiriman)){
+    grup.push({g:'Pengiriman foto', f:[
+      {k:'metodePengiriman', l:'Foto diantar atau dijemput?', t:'select', o:[{v:'dijemput',l:'Dijemput (diambil sendiri)'},{v:'diantar',l:'Diantar ke lokasi acara'}], v:j.pengiriman?pengirimanMetode(j.pengiriman):''},
+      {k:'linkMapsAntar', l:'Link Maps antar', t:'hidden', v:String(j.linkMapsAntar||'').trim()},
+      {k:'koordinatAntar', l:'Titik koordinat lokasi antar', t:'coord', ui:0, v:String(j.koordinatAntar||'').trim()},
+      {k:'_ongkir', l:'Ongkos antar', t:'hidden', v:''},
+      {k:'jarakAntarKm', l:'Jarak antar', t:'hidden', v:(j.jarakAntarKm===null||j.jarakAntarKm===undefined)?'':String(j.jarakAntarKm)},
+      {k:'ongkirAntar', l:'Ongkos antar', t:'hidden', v:(j.ongkirAntar===null||j.ongkirAntar===undefined||j.ongkirAntar==='')?'':String(j.ongkirAntar)},
+    ]});
+  }
+  return grup;
+}
+function klSnapshot(j){
+  const jam = String(j.jamAcara||'').trim();
+  const kunci = [
+    ['Nama Klien', j.namaKlien||''],
+    ['Jenis Acara', j.jenisAcara==='Lainnya' ? (j.jenisAcaraLain||'Lainnya') : (j.jenisAcara||'')],
+    ['Tanggal Acara', String(j.tanggalAcara||'').trim() ? fmtTglJob(j) : ''],
+    ['Waktu Acara', jam ? jam.replace(':','.')+' WIB' : ''],
+    ['Layanan', layananMediaLabel(j)],
+    ['Paket', j.paket||''],
+    ['Deskripsi Paket', cetakRapikan(j.deskripsiPaket)||''],
+    ['Add-On', j.addOn||''],
+    ['Pengiriman Foto', pengirimanSudah(j.pengiriman) ? j.pengiriman : ''],
+  ].map(([l,v])=>({l, v:String(v==null?'':v).slice(0,1200)})).filter(x=>x.v && x.v!=='-');
+  const c = parseCoordString(j.koordinat);
+  return { v:2, nama:String(j.namaKlien||'').slice(0,80), jenis:j.jenisAcara==='Lainnya' ? (j.jenisAcaraLain||'') : (j.jenisAcara||''), kunci, isian:klKolom(j),
+    ongkir:{ perKm:Number(ONGKIR_ANTAR.perKm)||0, batasGratis:Number(ONGKIR_ANTAR.batasGratis)||0 }, pusat:c?{lat:c.lat, lng:c.lng}:null };
+}
+const KL_KOORD = ['koordinat','koordinatAntar'], KL_ANGKA = ['jarakAntarKm','ongkirAntar'];
+function klNilai(j, key){
+  if(key.indexOf('ig:')===0){ const it=(Array.isArray(j.instagramList)?j.instagramList:[]).find(x=>x.role===key.slice(3)); return it&&it.username?('@'+igUsername(it.username)):''; }
+  if(key.indexOf('da:')===0||key.indexOf('dx:')===0) return String((j.detailAcara||{})[key.slice(3)]==null?'':(j.detailAcara||{})[key.slice(3)]).trim();
+  if(key==='metodePengiriman') return j.pengiriman ? pengirimanMetode(j.pengiriman) : '';
+  return String(j[key]==null?'':j[key]).trim();
+}
+function klSama(key, a, b){
+  a=String(a||'').trim(); b=String(b||'').trim();
+  if(key==='noWhatsapp') return waDigits(a)===waDigits(b);
+  if(key.indexOf('ig:')===0) return igUsername(a).toLowerCase()===igUsername(b).toLowerCase();
+  if(KL_KOORD.indexOf(key)>-1){
+    const x=parseCoordString(a), y=parseCoordString(b);
+    if(!x||!y) return !x && !y;
+    return Math.abs(x.lat-y.lat)<1e-5 && Math.abs(x.lng-y.lng)<1e-5;
+  }
+  if(KL_ANGKA.indexOf(key)>-1) return (Number(a)||0)===(Number(b)||0);
+  return a===b;
+}
+function klFmt(k, v){
+  v = String(v==null?'':v).trim();
+  if(k==='metodePengiriman') return v==='diantar'?'Diantar':v==='dijemput'?'Dijemput':v;
+  if(k==='ongkirAntar') return v==='' ? '' : (Number(v)>0 ? fmtRp(Number(v)) : 'Gratis');
+  if(k==='jarakAntarKm') return v==='' ? '' : (Number(v).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})+' km');
+  return v;
+}
+function klNormWa(v){
+  let d = String(v||'').replace(/\D/g,'');
+  if(!d) return '';
+  if(d.startsWith('62')) d = d.slice(2);
+  d = d.replace(/^0+/,'');
+  return '0'+d;
+}
+function klBeda(j, kir){
+  const peta = {}; klKolom(j).forEach(g=>g.f.forEach(f=>{ if(f.t!=='hidden' || KL_ANGKA.indexOf(f.k)>-1) peta[f.k] = {l:f.l, g:g.g}; }));
+  const ISI_KOSONG = ['namaKlien','tanggalAcara','jamAcara']; // data tetap: hanya boleh diisi kalau di job masih kosong
+  const diantar = String(kir&&kir.metodePengiriman||'')==='diantar';
+  const out = [];
+  Object.keys(kir||{}).forEach(k=>{
+    if(!peta[k]) return;
+    let baru = String(kir[k]==null?'':kir[k]).trim();
+    if(k.indexOf('ig:')===0 && baru) baru = '@'+igUsername(baru);
+    const lama = klNilai(j,k);
+    if(ISI_KOSONG.indexOf(k)>-1 && lama) return;
+    if(KL_ANGKA.indexOf(k)>-1 && baru==='' && diantar) return; // jarak/ongkos belum terhitung: jangan menimpa
+    if(!klSama(k, lama, baru)) out.push({k, l:peta[k].l, g:peta[k].g, lama, baru});
+  });
+  return out;
+}
+function klStatusInfo(r){
+  if(!r) return {t:'Belum dibuat', c:'neutral'};
+  if(!r.aktif) return {t:'Dinonaktifkan', c:'neutral'};
+  if(r.kedaluwarsa_at && Date.parse(r.kedaluwarsa_at) < Date.now()) return {t:'Kedaluwarsa', c:'warn'};
+  if(r.status==='menunggu') return {t:'Menunggu persetujuan Anda', c:'info'};
+  if(r.status==='diterapkan') return {t:'Isian sudah diterapkan', c:'ok'};
+  if(r.status==='diabaikan') return {t:'Isian diabaikan', c:'neutral'};
+  return r.dibuka_at ? {t:'Dibuka klien, belum diisi', c:'warn'} : {t:'Belum dibuka klien', c:'warn'};
+}
+function klWaktu(iso){ try{ return new Date(iso).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+function klBoxHtml(j){
+  let h = klBoxHtml0(j);
+  if(h && j && j.biodataMenunggu){
+    const ekstra = `<div class="kl-sub"><span class="bm-tag">Menunggu biodata</span> Job ini ditandai belum lengkap. <button type="button" class="btn btn-outline" data-kl="lengkap" data-job="${escapeHtml(String(j.id))}">Tandai lengkap</button></div>`;
+    h = h.replace(/(<div class="hh-head">.*?<\/div>)/, '$1'+ekstra);
+  }
+  return h;
+}
+function klBoxHtml0(j){
+  if(!isAdmin()||!j) return '';
+  const id = escapeHtml(String(j.id));
+  const r = KL_DATA[String(j.id)];
+  const head = (badge)=>`<div class="hh-head">${ic('clipboard')} Link isian klien${badge?`<span class="hh-when">${escapeHtml(badge)}</span>`:''}</div>`;
+  if(KL_OK===null && !r) return `<div class="ops-box kl-box" id="klBox" data-job="${id}">${head('Memuat…')}</div>`;
+  if(KL_OK===false && !r) return `<div class="ops-box kl-box" id="klBox" data-job="${id}">${head('')}<div class="ops-empty">Belum bisa terhubung ke server. Periksa koneksi internet lalu buka ulang Detail Job.</div></div>`;
+  if(!r) return `<div class="ops-box kl-box" id="klBox" data-job="${id}">${head('')}
+    <div class="ops-empty">Bagikan satu link ke klien supaya ia melengkapi biodata acaranya sendiri. Data tetap seperti jenis acara, tanggal, jam, dan paket hanya ditampilkan (terkunci). Isian klien menunggu persetujuan Anda dulu sebelum masuk ke job.</div>
+    <div class="kl-act"><button type="button" class="btn btn-primary" data-kl="buat" data-job="${id}">${ic('mail')} Buat link isian</button></div></div>`;
+  const st = klStatusInfo(r);
+  let h = `<div class="ops-box kl-box" id="klBox" data-job="${id}">${head(st.t)}`;
+  const mati = !r.aktif || (r.kedaluwarsa_at && Date.parse(r.kedaluwarsa_at) < Date.now());
+  if(r.status==='menunggu' && r.kiriman){
+    const beda = klBeda(j, r.kiriman);
+    h += `<div class="kl-sub">Dikirim klien ${escapeHtml(klWaktu(r.dikirim_at))}${r.jumlah_kirim>1?` · ${r.jumlah_kirim}x kirim`:''}</div>`;
+    if(beda.length){
+      h += `<div class="kl-diff">${beda.map(b=>`<div class="kl-d"><div class="kl-dl">${escapeHtml(b.l)}</div><div class="kl-dv"><s>${klFmt(b.k,b.lama)?escapeHtml(klFmt(b.k,b.lama)):'(kosong)'}</s><b>${klFmt(b.k,b.baru)?escapeHtml(klFmt(b.k,b.baru)):'(dikosongkan)'}</b></div></div>`).join('')}</div>`;
+      if(beda.some(b=>['desa','dusun','kecamatan','kabupaten','provinsi','linkMaps'].indexOf(b.k)>-1) && !beda.some(b=>b.k==='koordinat'))
+        h += `<div class="kl-warn">${ic('pin')} Alamat atau link lokasi berubah, tetapi titik koordinatnya tidak. Periksa Titik Koordinat lewat Edit Job supaya jarak dan pengingat berangkat tetap benar.</div>`;
+      if(beda.some(b=>b.k==='koordinat'))
+        h += `<div class="kl-warn">${ic('pin')} Titik koordinat lokasi acara akan ikut berubah, sehingga jarak dan pengingat berangkat memakai titik baru.</div>`;
+      if(String(r.kiriman.metodePengiriman||'')==='diantar' && (r.kiriman.ongkirAntar===''||r.kiriman.ongkirAntar==null))
+        h += `<div class="kl-warn">${ic('pin')} Klien memilih Diantar, tetapi ongkos antar belum terhitung (lokasi antar belum ada titiknya atau jarak gagal dihitung). Lengkapi lewat Edit Job.</div>`;
+      h += `<div class="kl-act two"><button type="button" class="btn btn-primary" data-kl="terapkan" data-job="${id}">Terapkan ${beda.length} perubahan</button><button type="button" class="btn btn-outline" data-kl="abaikan" data-job="${id}">Abaikan</button></div>`;
+    } else {
+      h += `<div class="ops-empty">Klien mengirim isian yang sama dengan data di job. Tidak ada yang perlu diterapkan.</div><div class="kl-act"><button type="button" class="btn btn-outline" data-kl="abaikan" data-job="${id}">Tandai selesai</button></div>`;
+    }
+  } else if(r.status==='diterapkan' || r.status==='diabaikan'){
+    h += `<div class="kl-sub">${r.status==='diterapkan'?'Terakhir diterapkan':'Terakhir dikirim klien'} ${escapeHtml(klWaktu(r.dikirim_at))}</div>`;
+  }
+  if(mati){
+    h += `<div class="ops-empty">Link ini ${r.aktif?'sudah kedaluwarsa':'dinonaktifkan'}. Klien tidak bisa membukanya lagi.</div><div class="kl-act"><button type="button" class="btn btn-primary" data-kl="aktif" data-job="${id}">Aktifkan lagi</button></div>`;
+  } else {
+    h += `<div class="kl-link" title="${escapeHtml(klUrl(r.token))}">${escapeHtml(klUrl(r.token).replace(/^https?:\/\//,''))}</div>
+      <div class="kl-act two"><button type="button" class="btn btn-outline" data-kl="salin" data-job="${id}">${ic('clipboard')} Salin link</button>
+      ${waDigits(j.noWhatsapp)?`<button type="button" class="btn btn-wa" data-kl="wa" data-job="${id}">${ic('phone')} Kirim WhatsApp</button>`:`<button type="button" class="btn btn-outline" disabled title="Isi nomor WhatsApp di Edit Job">${ic('phone')} Tanpa nomor WA</button>`}</div>
+      <div class="kl-more"><button type="button" data-kl="perbarui" data-job="${id}">Perbarui data link</button><button type="button" data-kl="baru" data-job="${id}">Buat link baru</button><button type="button" data-kl="nonaktif" data-job="${id}">Nonaktifkan</button></div>`;
+  }
+  return h + '</div>';
+}
+function klRender(jobId){
+  const box = document.getElementById('klBox');
+  if(!box || box.dataset.job!==String(jobId)) return;
+  const j = jobs.find(x=>String(x.id)===String(jobId)); if(!j) return;
+  const t = document.createElement('div'); t.innerHTML = klBoxHtml(j);
+  if(t.firstElementChild) box.replaceWith(t.firstElementChild);
+}
+async function klMuat(jobId){
+  if(!isAdmin() || typeof supabaseClient==='undefined' || !supabaseClient) return;
+  try{
+    const {data, error} = await supabaseClient.rpc('kaone_klien_link_daftar');
+    if(error || !Array.isArray(data)) throw (error || new Error('data'));
+    KL_DATA = {}; data.forEach(r=>{ KL_DATA[String(r.job_id)] = r; });
+    KL_OK = true;
+  }catch(e){ KL_OK = false; }
+  klRender(jobId);
+  // Data link disegarkan diam-diam supaya halaman klien selalu memuat isi job terbaru.
+  const r = KL_DATA[String(jobId)], j = jobs.find(x=>String(x.id)===String(jobId));
+  if(KL_OK && r && r.aktif && j) klSimpan(j, false, true);
+}
+async function klSimpan(j, baru, diam){
+  try{
+    const {data, error} = await supabaseClient.rpc('kaone_klien_link_simpan', { p_job_id:String(j.id), p_snapshot:klSnapshot(j), p_baru:!!baru, p_hari:120 });
+    if(error) throw error;
+    const lama = KL_DATA[String(j.id)] || {};
+    KL_DATA[String(j.id)] = Object.assign({}, lama, { job_id:String(j.id), token:data.token, aktif:data.aktif, status:data.status, kedaluwarsa_at:data.kedaluwarsa_at },
+      baru ? { kiriman:null, dibuka_at:null, dikirim_at:null, jumlah_kirim:0 } : {});
+    return data;
+  }catch(e){
+    if(!diam) toast('Gagal menghubungi server. Coba lagi.');
+    return null;
+  }
+}
+async function klAksi(aksi, jobId){
+  const j = jobs.find(x=>String(x.id)===String(jobId)); if(!j || !isAdmin()) return;
+  const r = KL_DATA[String(j.id)];
+  if(aksi==='buat' || aksi==='aktif'){
+    const d = await klSimpan(j, false, false); if(!d) return;
+    toast(aksi==='buat' ? 'Link dibuat' : 'Link diaktifkan'); klRender(j.id); return;
+  }
+  if(aksi==='lengkap'){ delete j.biodataMenunggu; saveJobs(); toast('Ditandai lengkap'); opsBuka(j.id); return; }
+  if(!r) return;
+  if(aksi==='salin'){ klSimpan(j,false,true); copyToClipboard(klUrl(r.token), 'Link isian klien disalin'); return; }
+  if(aksi==='wa'){
+    klSimpan(j,false,true);
+    const nama = String(j.namaKlien||'').trim();
+    const jenis = j.jenisAcara==='Lainnya' ? (j.jenisAcaraLain||'acara') : (j.jenisAcara||'acara');
+    const teks = `Halo Kak ${nama}, terima kasih sudah mempercayakan ${jenis} kakak kepada Kaone Motret 🙏\n\nAgar persiapan kami maksimal, mohon bantu lengkapi biodata acara lewat link berikut:\n${klUrl(r.token)}\n\nCukup isi bagian yang kosong ya Kak. Data yang terkunci (tanggal, jam, paket) tidak perlu diubah. Terima kasih 🙏`;
+    window.open(waLinkKlien(j.noWhatsapp, teks), '_blank', 'noopener'); return;
+  }
+  if(aksi==='perbarui'){ const d = await klSimpan(j,false,false); if(d){ toast('Data link diperbarui'); klRender(j.id); } return; }
+  if(aksi==='baru'){
+    if(!confirm('Buat link baru? Link lama langsung tidak berlaku dan isian klien yang belum diterapkan dihapus.')) return;
+    const d = await klSimpan(j,true,false); if(d){ toast('Link baru dibuat'); klRender(j.id); } return;
+  }
+  if(aksi==='nonaktif'){
+    if(!confirm('Nonaktifkan link ini? Klien tidak bisa membukanya lagi (bisa diaktifkan kembali).')) return;
+    try{ const {error} = await supabaseClient.rpc('kaone_klien_link_cabut', { p_job_id:String(j.id) }); if(error) throw error; r.aktif=false; toast('Link dinonaktifkan'); klRender(j.id); }
+    catch(e){ toast('Gagal menonaktifkan, coba lagi'); }
+    return;
+  }
+  if(aksi==='abaikan'){
+    try{ const {error} = await supabaseClient.rpc('kaone_klien_kiriman_tandai', { p_job_id:String(j.id), p_status:'diabaikan' }); if(error) throw error; r.status='diabaikan'; toast('Isian klien diabaikan'); klRender(j.id); }
+    catch(e){ toast('Gagal menyimpan, coba lagi'); }
+    return;
+  }
+  if(aksi==='terapkan'){
+    const beda = klBeda(j, r.kiriman||{});
+    if(!beda.length){
+      if(j.biodataMenunggu){ delete j.biodataMenunggu; saveJobs(); toast('Isian klien sama dengan data job. Ditandai lengkap.'); opsBuka(j.id); }
+      else toast('Tidak ada perubahan');
+      return;
+    }
+    // Tandai di server dulu: kalau gagal, job tidak disentuh dan Admin bisa mengulang.
+    try{ const {error} = await supabaseClient.rpc('kaone_klien_kiriman_tandai', { p_job_id:String(j.id), p_status:'diterapkan' }); if(error) throw error; }
+    catch(e){ toast('Gagal menerapkan, coba lagi'); return; }
+    beda.forEach(b=>klTerapkanKolom(j, b.k, b.baru));
+    delete j.biodataMenunggu;   // isian klien sudah digabung: tidak lagi menunggu biodata
+    saveJobs(); r.status='diterapkan';
+    toast(beda.length+' isian klien diterapkan');
+    opsBuka(j.id);
+  }
+}
+function klTerapkanKolom(j, k, v){
+  v = String(v==null?'':v).trim();
+  if(k==='noWhatsapp'){ j.noWhatsapp = klNormWa(v); return; }
+  if(k==='dusun'){ j.dusun = v; j.adaDusun = !!v; return; }
+  if(k.indexOf('ig:')===0){
+    const role = k.slice(3);
+    if(!Array.isArray(j.instagramList)) j.instagramList = [];
+    let it = j.instagramList.find(x=>x.role===role);
+    if(!it){ it = {role, username:''}; j.instagramList.push(it); }
+    it.username = igUsername(v); return;
+  }
+  if(k.indexOf('da:')===0 || k.indexOf('dx:')===0){
+    const kk = k.slice(3);
+    if(!j.detailAcara || typeof j.detailAcara!=='object') j.detailAcara = {};
+    if(v) j.detailAcara[kk] = v; else delete j.detailAcara[kk];
+    return;
+  }
+  if(k==='metodePengiriman'){
+    if(v==='diantar'||v==='dijemput'){
+      j.pengiriman = buildPengirimanValue(v, pengirimanSudah(j.pengiriman));
+      if(v==='dijemput'){ j.ongkirAntar = 0; j.linkMapsAntar = ''; j.koordinatAntar = ''; j.jarakAntarKm = null; }
+    }
+    return;
+  }
+  if(k==='jarakAntarKm'){ const n = parseFloat(v); j.jarakAntarKm = isFinite(n) ? Math.round(n*10)/10 : null; return; }
+  if(k==='ongkirAntar'){ j.ongkirAntar = Number(v)||0; return; }
+  if(KL_KOORD.indexOf(k)>-1){ const c = parseCoordString(v); j[k] = c ? (c.lat.toFixed(6)+', '+c.lng.toFixed(6)) : ''; return; }
+  if(['namaKlien','tanggalAcara','jamAcara','namaMempelai','desa','kecamatan','kabupaten','provinsi','linkMaps','linkMapsAntar'].indexOf(k)>-1) j[k] = v;
+}
+document.addEventListener('click',e=>{
+  const t = e.target && e.target.closest ? e.target.closest('[data-kl]') : null; if(!t || t.disabled) return;
+  e.preventDefault(); klAksi(t.dataset.kl, t.dataset.job);
+});
+
 /* Username Instagram: selalu satu baris DAN terbaca penuh. Huruf dikecilkan seperlunya (minimal 8px);
    kalau masih belum muat, tulisannya bisa digeser ke samping. */
 function igMuat(root,ulang){
@@ -14509,6 +14933,34 @@ function bkFormHint(){
   const nb=cs.filter(c=>c.level==='bentrok').length;
   el.textContent=(nb?'⚠️ Jadwal bentrok dengan ':'Ada job lain di tanggal ini: ')+cs.slice(0,3).map(c=>hhJudul(c.job)+bkJamTeks(c.job)).join(', ')+(cs.length>3?' dan '+(cs.length-3)+' lainnya':'')+'.';
 }
+/* Menunggu biodata klien: job dari Booking Cepat yang isian kliennya belum diterapkan, urut dari acara terdekat. */
+function bmHariKe(j){
+  const t = new Date(); const a = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const b = new Date(String(j.tanggalAcara||'')+'T00:00:00');
+  return Math.round((b-a)/86400000);
+}
+function bmBerandaHtml(){
+  if(!isAdmin()) return '';
+  const list = (jobs||[]).filter(j=>j && j.biodataMenunggu && j.tanggalAcara).sort((a,b)=>String(a.tanggalAcara).localeCompare(String(b.tanggalAcara)));
+  if(!list.length) return '';
+  const rows = list.slice(0,6).map(j=>{
+    const h = bmHariKe(j);
+    const ket = h<0 ? 'Acara sudah lewat' : h===0 ? 'Acara hari ini' : h+' hari lagi';
+    const warn = h>=0 && h<=14 ? ' style="color:#c0392b;font-weight:700"' : '';
+    return `<div class="bm-row"><button type="button" class="bm-main" data-view-job="${escapeHtml(String(j.id))}"><b>${escapeHtml(hhJudul(j))}</b><small>${escapeHtml(fmtTglJob(j))} · <span${warn}>${ket}</span></small></button><button type="button" class="btn btn-outline bm-btn" data-bm="ingat" data-job="${escapeHtml(String(j.id))}">Ingatkan</button></div>`;
+  }).join('');
+  return `<div class="bk-box bk-ber bm-box"><div class="bk-head">${ic('clipboard')} Menunggu biodata klien<small>${list.length} job</small></div>${rows}${list.length>6?`<div class="tgt-sub" style="margin-top:6px;">Dan ${list.length-6} job lainnya, lihat di Daftar Job.</div>`:''}</div>`;
+}
+document.addEventListener('click', async e=>{
+  const b = e.target && e.target.closest ? e.target.closest('[data-bm="ingat"]') : null; if(!b || !isAdmin()) return;
+  const j = jobs.find(x=>String(x.id)===String(b.dataset.job)); if(!j) return;
+  const d = await klSimpan(j, false, true);
+  if(!d){ toast('Belum bisa menghubungi server. Coba lagi.'); return; }
+  const nama = String(j.namaKlien||'').trim();
+  const teks = `Halo Kak${nama?' '+nama:''}, kami dari Kaone Motret 🙏\n\nMau mengingatkan, biodata acara kakak belum lengkap. Mohon dibantu lengkapi lewat link berikut ya, supaya persiapannya maksimal:\n${klUrl(d.token)}\n\nTerima kasih Kak 🙏`;
+  if(String(j.noWhatsapp||'').trim()) window.open(waLinkKlien(j.noWhatsapp, teks), '_blank', 'noopener');
+  else copyToClipboard(teks, 'Nomor WhatsApp belum ada. Pesan pengingat disalin.');
+});
 function bkBerandaHtml(){
   if(!isAdmin()) return '';
   const hari=bkHariIni(), pairs=[], seen=new Set();
@@ -14763,6 +15215,7 @@ function openJobDetailModal(jobId){
     ${hhBoxHtml(j)}
     ${plBoxHtml(j)}
     ${opsBoxHtml(j)}
+    ${klBoxHtml(j)}
     ${isAdmin() ? acaraSelesaiBoxHtml(j) : ''}
     ${kwitansiStatusHtml(j)}
     ${waSelesaiBoxHtml(j)}
@@ -14796,6 +15249,7 @@ function openJobDetailModal(jobId){
   `);
 
   try{ hhIsi(j.id); }catch(e){}
+  try{ klMuat(j.id); }catch(e){}
   // Kalau jarak jalan belum ada di cache, hitung sekarang (async) lalu suntikkan
   // hasilnya ke baris yang sudah tampil di modal - kalau modalnya sudah ditutup
   // duluan sebelum fetch selesai, elemen dengan id ini otomatis sudah tidak ada
@@ -19473,6 +19927,62 @@ async function vcImpor(){
   }catch(e){ console.error(e); alert('Gagal mengimpor: '+(e.message||e)); }
 }
 
+
+/* ---------- Diskon otomatis dari voucher (Input/Edit Job) ----------
+   Memakai tabel voucher di database (satu database dengan pricelist). Diskon = persen x Penghasilan (harga sebelum diskon)
+   atau nominal tetap (tidak lebih dari Penghasilan). Hanya mengisi kolom Diskon kalau masih kosong atau sebelumnya
+   diisi otomatis; angka yang Anda ketik sendiri tidak ditimpa kecuali menekan "Hitung dari voucher". */
+async function vcHitungDiskon(kodeMentah, dasar){
+  const kode = String(kodeMentah||'').trim().toUpperCase().replace(/\s+/g,'');
+  if(!kode) return { ok:false, kosong:true };
+  if(!supabaseClient || !cloudSyncEnabled) return { ok:false, pesan:'Voucher tidak bisa dicek (offline).' };
+  let data;
+  try{
+    const r = await supabaseClient.from('kaone_motret_voucher').select('kode,tipe,nilai,aktif,berlaku_sampai,kuota,dipakai').eq('kode', kode).maybeSingle();
+    if(r.error) throw r.error; data = r.data;
+  }catch(e){ console.error('Cek voucher gagal', e); return { ok:false, pesan:'Gagal mengecek voucher. Cek koneksi.' }; }
+  if(!data) return { ok:false, pesan:'Kode "'+kode+'" tidak ada di daftar voucher (Pengaturan > Voucher Diskon).' };
+  const base = Number(dasar)||0, persen = data.tipe==='percent', nilai = Number(data.nilai)||0;
+  const peringatan = [];
+  if(!data.aktif) peringatan.push('Voucher ini sedang dimatikan.');
+  if(data.berlaku_sampai && new Date(data.berlaku_sampai).getTime() < Date.now()) peringatan.push('Voucher sudah lewat masa berlakunya.');
+  if(data.kuota!=null && Number(data.dipakai||0) > Number(data.kuota)) peringatan.push('Pemakaian voucher melebihi batas.');
+  if(persen && base<=0) return { ok:true, perluDasar:true, kode, tipe:data.tipe, nilai, peringatan };
+  let diskon = persen ? Math.round(base*nilai/100) : Math.round(nilai);
+  if(base>0) diskon = Math.min(diskon, base);
+  return { ok:true, kode, tipe:data.tipe, nilai, diskon, peringatan };
+}
+let JF_VC_SEQ = 0;
+async function jobHitungDiskonVoucher(paksa){
+  const f = document.getElementById('jobForm'); if(!f) return;
+  const kodeEl = f.querySelector('.da-input[data-da-key="kodeVoucher"]'), pengEl = f.querySelector('[name="penghasilan"]'), diskEl = f.querySelector('[name="diskon"]'), hint = document.getElementById('diskonVoucherHint');
+  if(!diskEl) return;
+  const setHint = t => { if(hint) hint.textContent = t || ''; };
+  const seq = ++JF_VC_SEQ, kode = kodeEl ? kodeEl.value : '';
+  const setDiskon = n => { diskEl.value = n ? fmtRibuan(n) : ''; if(n) diskEl.dataset.autoVoucher = '1'; else delete diskEl.dataset.autoVoucher; diskEl.dispatchEvent(new Event('input', {bubbles:true})); };
+  if(!String(kode).trim()){ setHint(''); if(diskEl.dataset.autoVoucher==='1') setDiskon(0); return; }
+  const dasar = parseRibuan(pengEl ? pengEl.value : '') || 0;
+  setHint('Memeriksa voucher...');
+  const r = await vcHitungDiskon(kode, dasar);
+  if(seq !== JF_VC_SEQ) return;
+  const kini = parseRibuan(diskEl.value) || 0;   // dibaca SETELAH menunggu database: nilai terbaru, bukan yang lama
+  if(!r.ok){ setHint(r.pesan || ''); return; }
+  const w = r.peringatan.length ? ' ⚠ ' + r.peringatan.join(' ') : '';
+  const nama = 'Voucher ' + r.kode + ' (' + (r.tipe==='percent' ? (r.nilai+'%') : fmtRp(r.nilai)) + ')';
+  if(r.perluDasar){ setHint(nama + ': isi Penghasilan dulu agar diskon persen bisa dihitung.' + w); return; }
+  if(paksa===true || kini===0 || diskEl.dataset.autoVoucher==='1'){ setDiskon(r.diskon); setHint(nama + ' → Diskon ' + fmtRp(r.diskon) + ' diisi otomatis.' + w); }
+  else if(kini !== r.diskon) setHint('⚠ ' + nama + ' menghasilkan ' + fmtRp(r.diskon) + ', tetapi Diskon terisi ' + fmtRp(kini) + '. Periksa, atau tekan "Hitung dari voucher".' + w);
+  else setHint(nama + ' cocok dengan Diskon: ' + fmtRp(kini) + '.' + w);
+}
+document.addEventListener('change', e=>{
+  const t = e.target; if(!e.isTrusted || !t || !t.matches) return;   // hanya perubahan yang diketik pengguna; pengisian otomatis ditangani setelah pesanan diterapkan
+  if(t.matches('#jobForm .da-input[data-da-key="kodeVoucher"], #jobForm [name="penghasilan"]')) jobHitungDiskonVoucher(false);
+});
+document.addEventListener('input', e=>{
+  const t = e.target; if(e.isTrusted && t && t.matches && t.matches('#jobForm [name="diskon"]')) delete t.dataset.autoVoucher;   // diketik sendiri: jangan ditimpa
+});
+document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('[data-hitung-voucher]')) jobHitungDiskonVoucher(true); });
+
 function viewPengaturan(){
   const tabs = (isAdmin() ? [['bisnis','money','Bisnis']] : []).concat([['akun','lock','Akun']], isAdmin() ? [['api','settings','Integrasi']] : [], [['data','folder','Data']]);
   if(!tabs.some(t=>t[0]===settingsTab)) settingsTab = tabs[0][0];
@@ -19850,6 +20360,7 @@ function attachHandlers(){
   // BERANDA
   document.getElementById('btnInputJob')?.addEventListener('click', ()=>{ editingId=null; navigate('form'); });
   document.getElementById('btnInputJob2')?.addEventListener('click', ()=>{ editingId=null; navigate('form'); });
+  ['btnBookingCepat','btnBookingCepat2'].forEach(id=>document.getElementById(id)?.addEventListener('click', ()=>{ editingId=null; navigate('form',{cepat:true}); }));
   document.getElementById('btnCopyPerBulan')?.addEventListener('click', openCopyPerBulanModal);
   // (tombol "Cadangkan Sekarang" di banner beranda sudah dihapus - cadangkan data sekarang
   // dilakukan lewat menu Pengaturan, karena data utama sudah tersinkron otomatis ke cloud)
@@ -19879,6 +20390,7 @@ function attachHandlers(){
   // FORM
   const form = document.getElementById('jobForm');
   if(form){
+    if(formCepat && !editingId) jfCepatTerapkan(form);
     bindJobFormEvents(document, (action)=>{
       jdHapus();   // job sudah disimpan / dibatalkan / dihapus: draf tidak diperlukan lagi
       if(action==='cancelled'){ navigate(jobs.length?'daftar':'beranda'); }
@@ -20331,12 +20843,36 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.33.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.36.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.36.0',
+    tanggal: '17 November 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Booking Cepat. Tombol baru di Beranda dan Daftar Job untuk mencatat booking hanya dengan tanggal, jenis acara, nama atau WhatsApp klien, dan alamat lokasi acara, dan detail Hasil Cetak. Setelah disimpan, link isian klien langsung dibuat dan bisa dikirim lewat WhatsApp. Kolom lain bisa dibuka lewat tombol "Tampilkan semua kolom".' },
+      { kategori: 'Fitur', teks: 'Penanda "Menunggu biodata". Job dari Booking Cepat diberi penanda di Daftar Job dan muncul di kartu Beranda, diurutkan dari acara terdekat, lengkap dengan tombol "Ingatkan" yang membuka WhatsApp dengan pesan pengingat. Penanda hilang saat isian klien diterapkan, atau lewat tombol "Tandai lengkap" di Detail Job.' },
+      { kategori: 'Fitur', teks: 'Pengingat otomatis ke Admin setiap pagi pukul 08.00 WIB: kalau link sudah 3 hari belum diisi klien, atau acara tinggal 30, 14, atau 7 hari lagi tapi biodata belum lengkap. Kalau klien sudah mengirim isian, pengingatnya meminta Anda menekan Terapkan.' },
+    ]
+  },
+  {
+    version: '1.35.0',
+    tanggal: '16 November 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Link isian klien. Di Detail Job, Admin bisa membuat satu link per job untuk dibagikan ke klien lewat WhatsApp. Klien melengkapi sendiri biodata acaranya: nomor WhatsApp, lokasi (bisa pakai lokasi saat ini atau memilih titik di peta), Instagram, Detail Acara (Pemilihan Foto berupa pilihan Pengantin atau Fotografer), dan pilihan foto diantar atau dijemput. Kalau diantar, foto dikirim ke lokasi acara dan ongkos antar langsung ditampilkan dari lokasi acara itu sesuai tarif per km. Data tetap seperti jenis acara, tanggal, jam, dan paket terkunci kalau sudah terisi, dan terbuka untuk diisi klien kalau masih kosong. Isian klien menunggu persetujuan Admin: lihat perubahannya satu per satu, lalu tekan Terapkan. Admin juga mendapat notifikasi saat klien mengirim isian.' },
+    ]
+  },
+  {
+    version: '1.34.0',
+    tanggal: '15 November 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Diskon di form Input/Edit Job kini dihitung otomatis dari voucher. Begitu Kode Voucher terisi (dari pesanan klien atau diketik sendiri), kolom Diskon terisi sesuai voucher di database (persen dari Penghasilan atau nominal tetap), lengkap dengan peringatan kalau voucher dimatikan, lewat masa berlaku, atau pemakaiannya melebihi batas. Ada tombol "Hitung dari voucher" untuk menghitung ulang, dan angka Diskon yang Anda ketik sendiri tidak ditimpa. Kalau Diskon dari klien berbeda dengan hitungan voucher, muncul tanda peringatan.' },
+      { kategori: 'Perbaikan', teks: 'Pesanan Margondang 2 atau 3 hari kini otomatis mengisi Tanggal Selesai (mis. mulai 30 Des, 2 hari menjadi selesai 31 Des), sehingga kalender dan "7 hari ke depan" langsung benar.' },
+    ]
+  },
   {
     version: '1.33.0',
     tanggal: '12 November 2026',
