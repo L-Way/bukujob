@@ -28488,10 +28488,11 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
   .kmr-tt{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .kmr-t .bm-tag{flex:none; margin:0; padding:1px 7px; font-size:10.5px}
   .kmr-b{gap:10px}
-  .kmr .km-chip{flex:0 1 auto; min-width:0; max-width:none}
-  .kmr .km-chip .km-lbl{min-width:4.6em}
-  .kmr-amt{display:flex; flex-direction:column; align-items:flex-end; gap:1px; line-height:1.15}
-  .kmr-amt small{display:block; margin:0}
+  .kmr-b{flex-wrap:wrap; row-gap:8px}
+  .kmr .km-chip{flex:0 1 auto; min-width:0; max-width:100%}
+  .kmr .km-chip .km-lbl{min-width:0; overflow:visible; text-overflow:clip}
+  .kmr-amt{flex:1 0 100%; display:flex; flex-direction:row; justify-content:space-between; align-items:baseline; gap:8px; padding-top:8px; border-top:1px dashed var(--line); line-height:1.2}
+  .kmr-amt small{display:inline; margin:0}
 }
 
 /* C. Daftar Job di tablet dan laptop kecil: baris jadi kartu dua tingkat,
