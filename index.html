@@ -9756,7 +9756,8 @@ function saveJobs(){
 const LIB_LAZY = {
   h2c:  { url:'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', ok:()=>typeof html2canvas!=='undefined',          nama:'pembuat gambar' },
   xlsx: { url:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',         ok:()=>typeof XLSX!=='undefined',                 nama:'Excel' },
-  pdf:  { url:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',         ok:()=>typeof window.jspdf!=='undefined',         nama:'pembuat PDF' }
+  pdf:  { url:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',         ok:()=>typeof window.jspdf!=='undefined',         nama:'pembuat PDF' },
+  leaflet: { url:'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',          ok:()=>typeof L!=='undefined' && !!L.map,           nama:'peta' }
 };
 const LIB_PROMISE = {};
 function libMuat(k){
@@ -10176,6 +10177,302 @@ function openJobMaps(jobId){
     return;
   }
   toast('Job ini belum ada Titik Koordinat maupun Link Maps');
+}
+
+/* ---------- NAVIGASI MOTOR (hari H) ----------
+   Peta OpenStreetMap + rute OSRM (sama dengan estimasi jarak yang sudah dipakai app) + GPS HP.
+   Menampilkan kecepatan langsung, arah belokan (teks dan suara), lalu ringkasan perjalanan yang bisa
+   disimpan ke job. Peta/rute butuh internet. GPS dan kecepatan tetap jalan tanpa internet. */
+const NV_PUSTAKA_CSS='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+const NV_DRAFT_KEY='kaoneMotret_navDraft_v1';
+const NV_RUTE_KEY='kaoneMotret_navRute_v1';
+let NV=null;
+function nvHav(a,b){
+  const R=6371000, r=Math.PI/180, dLa=(b.lat-a.lat)*r, dLo=(b.lng-a.lng)*r;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));
+}
+function nvJarak(m){ m=Math.max(0,m); return m<1000?(Math.round(m/10)*10)+' m':(m/1000).toFixed(1).replace('.',',')+' km'; }
+function nvDur(s){ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.round((s%3600)/60); return h?`${h} jam ${m} mnt`:`${m} mnt`; }
+function nvJamStr(t){ return new Date(t).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}); }
+function nvTeks(st){
+  const m=st.maneuver||{}, tipe=m.type, mod=m.modifier||'', nm=st.name?(' ke '+st.name):'';
+  const arah={'left':'kiri','right':'kanan','slight left':'serong kiri','slight right':'serong kanan','sharp left':'tajam ke kiri','sharp right':'tajam ke kanan'};
+  if(tipe==='depart') return 'Mulai perjalanan'+(st.name?(' di '+st.name):'');
+  if(tipe==='arrive') return 'Anda tiba di tujuan';
+  if(mod==='uturn') return 'Putar balik';
+  if(tipe==='roundabout'||tipe==='rotary'||tipe==='roundabout turn') return 'Masuk bundaran'+(m.exit?(', ambil jalan keluar ke-'+m.exit):'')+nm;
+  if(tipe==='fork') return 'Ambil cabang '+(mod.indexOf('left')>=0?'kiri':'kanan')+nm;
+  if(tipe==='end of road') return 'Di ujung jalan, belok '+(mod.indexOf('left')>=0?'kiri':'kanan')+nm;
+  if(tipe==='merge') return 'Gabung ke jalan'+nm;
+  if(tipe==='turn'||tipe==='on ramp'||tipe==='off ramp'||tipe==='exit roundabout'||tipe==='exit rotary'){
+    if(mod==='straight') return 'Lurus'+nm;
+    const a=arah[mod]; if(a) return (mod.indexOf('slight')===0?'Ambil ':'Belok ')+a+nm;
+  }
+  if(tipe==='new name'||tipe==='continue') return 'Lanjut lurus'+nm;
+  return 'Lanjutkan'+nm;
+}
+/* ---- Rute ---- */
+function nvBangunRute(rt){
+  const raw=rt.geometry.coordinates.map(c=>({lat:c[1],lng:c[0]}));
+  const pts=[raw[0]]; for(let i=1;i<raw.length-1;i++){ if(nvHav(pts[pts.length-1],raw[i])>=12) pts.push(raw[i]); } pts.push(raw[raw.length-1]);
+  const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+nvHav(pts[i-1],pts[i]));
+  const steps=[]; let idx=0;
+  (rt.legs||[]).forEach(l=>(l.steps||[]).forEach(st=>{
+    const loc={lat:st.maneuver.location[1],lng:st.maneuver.location[0]};
+    let best=idx, bd=1e12; for(let i=idx;i<pts.length&&i<=idx+400;i++){ const d=nvHav(loc,pts[i]); if(d<bd){bd=d;best=i;} if(d<5) break; }
+    if(bd>150){ bd=1e12; for(let i=0;i<pts.length;i++){ const d=nvHav(loc,pts[i]); if(d<bd){bd=d;best=i;} } }
+    idx=best; steps.push({idx:best, teks:nvTeks(st), tipe:st.maneuver.type});
+  }));
+  return {pts, cum, total:cum[cum.length-1], steps, dur:rt.duration||0, jarakOsrm:rt.distance||0};
+}
+async function nvAmbilRute(dari,ke){
+  const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),14000);
+  try{
+    const url=`${OSRM_BASE_URL}/${dari.lng},${dari.lat};${ke.lng},${ke.lat}?overview=full&geometries=geojson&steps=true`;
+    const r=await fetch(url,{signal:ctl.signal}); const d=await r.json();
+    if(!d.routes||!d.routes[0]) throw new Error('rute kosong');
+    return nvBangunRute(d.routes[0]);
+  } finally { clearTimeout(to); }
+}
+function nvSimpanCacheRute(jobId,rute){
+  try{
+    const all=JSON.parse(localStorage.getItem(NV_RUTE_KEY)||'{}'); all[jobId]={t:Date.now(),rute:{pts:rute.pts.map(p=>[+p.lat.toFixed(5),+p.lng.toFixed(5)]),steps:rute.steps,dur:rute.dur}};
+    const ks=Object.keys(all).sort((a,b)=>all[b].t-all[a].t).slice(0,3); const out={}; ks.forEach(k=>out[k]=all[k]);
+    localStorage.setItem(NV_RUTE_KEY,JSON.stringify(out));
+  }catch(e){}
+}
+function nvMuatCacheRute(jobId){
+  try{
+    const e=(JSON.parse(localStorage.getItem(NV_RUTE_KEY)||'{}'))[jobId]; if(!e) return null;
+    const pts=e.rute.pts.map(p=>({lat:p[0],lng:p[1]})); const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+nvHav(pts[i-1],pts[i]));
+    return {pts,cum,total:cum[cum.length-1],steps:e.rute.steps,dur:e.rute.dur,cache:true};
+  }catch(err){ return null; }
+}
+function nvProyeksi(p,a,b){
+  const k=111320, cx=Math.cos(p.lat*Math.PI/180);
+  const ax=(a.lng-p.lng)*k*cx, ay=(a.lat-p.lat)*k, bx=(b.lng-p.lng)*k*cx, by=(b.lat-p.lat)*k;
+  const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy; let t=L2?-(ax*dx+ay*dy)/L2:0; t=Math.max(0,Math.min(1,t));
+  return {d:Math.hypot(ax+t*dx,ay+t*dy), t};
+}
+function nvCariPosisi(pos){
+  const R=NV.rute, n=R.pts.length; let best={d:1e12,i:NV.idx,t:0};
+  const scan=(a,b)=>{ for(let i=a;i<=b;i++){ const r=nvProyeksi(pos,R.pts[i],R.pts[i+1]); if(r.d<best.d) best={d:r.d,i,t:r.t}; } };
+  scan(Math.max(0,NV.idx-3),Math.min(n-2,NV.idx+250)); if(best.d>80) scan(0,n-2);
+  return best;
+}
+/* ---- Suara, layar, tampilan ---- */
+function nvBicara(txt){
+  if(!NV||!NV.suara||!('speechSynthesis' in window)) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(txt); u.lang='id-ID'; u.rate=1; speechSynthesis.speak(u); }catch(e){}
+}
+async function nvLayarNyala(){
+  try{ if('wakeLock' in navigator && !NV.wake){ NV.wake=await navigator.wakeLock.request('screen'); NV.wake.addEventListener('release',()=>{ if(NV) NV.wake=null; }); } }catch(e){}
+}
+function nvEl(id){ return document.getElementById(id); }
+function nvSet(id,html){ const e=nvEl(id); if(e) e.innerHTML=html; }
+function nvPetaMuat(){
+  if(typeof L==='undefined'||!L.map||NV.map) return;
+  try{
+    NV.map=L.map('nvMap',{zoomControl:false,attributionControl:true}).setView([NV.tujuan.lat,NV.tujuan.lng],15);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(NV.map);
+    L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'📍',iconSize:[30,30],iconAnchor:[15,28]})}).addTo(NV.map);
+    NV.map.on('dragstart',()=>{ NV.ikuti=false; });
+    nvGambarRute();
+  }catch(e){ NV.map=null; }
+}
+function nvGambarRute(){
+  if(!NV.map||!NV.rute) return;
+  if(NV.garis) NV.garis.forEach(g=>NV.map.removeLayer(g));
+  const ll=NV.rute.pts.map(p=>[p.lat,p.lng]);
+  NV.garis=[L.polyline(ll,{color:'#fff',weight:10,opacity:.9}).addTo(NV.map), L.polyline(ll,{color:'#2563eb',weight:6,opacity:.95}).addTo(NV.map)];
+  if(!NV.pos) NV.map.fitBounds(NV.garis[1].getBounds(),{padding:[30,30]});
+}
+function nvMarkerPos(){
+  if(!NV.map||!NV.pos) return;
+  const ll=[NV.pos.lat,NV.pos.lng];
+  if(!NV.mk) NV.mk=L.marker(ll,{icon:L.divIcon({className:'nv-me',html:'<i></i>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000}).addTo(NV.map); else NV.mk.setLatLng(ll);
+  if(NV.ikuti) NV.map.setView(ll,Math.max(NV.map.getZoom(),16),{animate:true});
+}
+/* ---- Pelacakan ---- */
+function nvPosisi(p){
+  if(!NV) return;
+  const c=p.coords, now=p.timestamp||Date.now();
+  const pos={lat:c.latitude,lng:c.longitude,acc:c.accuracy||0};
+  const prev=NV.pos, tPrev=NV.tPos; NV.pos=pos; NV.tPos=now;
+  nvSet('nvGps',pos.acc>60?'Sinyal GPS lemah':''); 
+  let ms=(c.speed!==null&&c.speed!==undefined&&isFinite(c.speed))?c.speed:null;
+  if(prev&&tPrev){
+    const d=nvHav(prev,pos), dt=(now-tPrev)/1000;
+    if(ms===null && dt>0) ms=d/dt;
+    if(NV.aktif && dt>0 && dt<60){
+      const nyata=pos.acc<=50 && (d>=4 || (ms||0)>1);
+      if(nyata){ NV.jarak+=d; if(!NV.track.length||nvHav(NV.track[NV.track.length-1],pos)>=10) NV.track.push({lat:pos.lat,lng:pos.lng}); }
+      const kmj=Math.min(150,(ms||0)*3.6);
+      NV.kec=NV.kec*0.6+kmj*0.4;
+      if(NV.kec<2){ NV.diam+=dt; if(NV.kec<1) NV.kec=0; } else { NV.gerak+=dt; if(NV.kec>NV.maks && ms!==null) NV.maks=NV.kec; }
+    }
+  }
+  if(!NV.aktif) NV.kec=ms?Math.min(150,ms*3.6):0;
+  nvMarkerPos(); nvHitungProgres(); nvTampil();
+  if(NV.aktif && NV.sisaAda && NV.sisa<=100 && NV.jarak>200) nvSelesai(true);
+}
+function nvHitungProgres(){
+  if(!NV.pos) return;
+  const R=NV.rute;
+  if(!R){ NV.sisa=nvHav(NV.pos,NV.tujuan); NV.sisaAda=true; NV.langkah=null; return; }
+  const b=nvCariPosisi(NV.pos); NV.idx=b.i;
+  const along=R.cum[b.i]+b.t*(R.cum[b.i+1]-R.cum[b.i]);
+  NV.sisa=Math.max(0,R.total-along); NV.sisaAda=true; NV.jarakRute=b.d;
+  let st=null,si=-1; for(let i=1;i<R.steps.length;i++){ if(R.steps[i].idx>b.i){ st=R.steps[i]; si=i; break; } }
+  NV.langkah=st?{teks:st.teks,jarak:Math.max(0,R.cum[st.idx]-along),i:si}:null;
+  if(NV.aktif && NV.langkah){
+    const L1=NV.langkah, k=si; NV.bicara=NV.bicara||{};
+    if(L1.jarak<=100 && !NV.bicara[k+'b']){ NV.bicara[k+'b']=1; NV.bicara[k+'a']=1; nvBicara(L1.teks); }
+    else if(L1.jarak<=320 && !NV.bicara[k+'a']){ NV.bicara[k+'a']=1; nvBicara('Dalam '+(Math.round(L1.jarak/50)*50)+' meter, '+L1.teks.charAt(0).toLowerCase()+L1.teks.slice(1)); }
+  }
+  if(NV.aktif){
+    if(b.d>60 && NV.pos.acc<=40){ NV.luarRute=(NV.luarRute||0)+1; } else NV.luarRute=0;
+    if(NV.luarRute>=3 && Date.now()-(NV.reroute||0)>25000 && navigator.onLine!==false){ NV.reroute=Date.now(); nvRuteUlang(); }
+  }
+}
+async function nvRuteUlang(){
+  nvSet('nvIns','<small>Mencari rute baru...</small>');
+  try{ const r=await nvAmbilRute(NV.pos,NV.tujuan); NV.rute=r; NV.idx=0; NV.bicara={}; NV.luarRute=0; nvSimpanCacheRute(NV.job.id,r); nvGambarRute(); nvBicara('Rute baru ditemukan'); }
+  catch(e){ nvSet('nvIns','<small>Tidak bisa menghitung rute baru. Ikuti garis biru atau buka Google Maps.</small>'); }
+}
+function nvTampil(){
+  if(!NV) return;
+  nvSet('nvKec',String(Math.round(NV.kec)));
+  const R=NV.rute;
+  if(NV.sisaAda){
+    const sisaDur=R&&R.total>0?R.dur*(NV.sisa/R.total):NV.sisa/ (30/3.6);
+    const avg=NV.gerak>120?(NV.jarak/NV.gerak):0; const dur=avg>2?NV.sisa/avg:sisaDur;
+    nvSet('nvSisa',nvJarak(NV.sisa)); nvSet('nvEta',nvJamStr(Date.now()+dur*1000)); 
+  }
+  if(NV.aktif) nvSet('nvDur',nvDur((Date.now()-NV.t0)/1000));
+  if(R&&NV.langkah) nvSet('nvIns',`<b>${nvJarak(NV.langkah.jarak)}</b><span>${escapeHtml(NV.langkah.teks)}</span>`);
+  else if(R&&NV.aktif) nvSet('nvIns','<b>Lurus</b><span>Ikuti garis rute sampai tujuan</span>');
+  else if(!R&&NV.sisaAda) nvSet('nvIns',`<b>${nvJarak(NV.sisa)}</b><span>Menuju tujuan (rute tidak tersedia, jarak lurus)</span>`);
+  else if(R) nvSet('nvIns','<b>Siap</b><span>Tekan Mulai saat berangkat</span>');
+}
+function nvDraft(){
+  if(!NV||!NV.aktif) return;
+  try{ localStorage.setItem(NV_DRAFT_KEY,JSON.stringify({jobId:NV.job.id,t0:NV.t0,jarak:NV.jarak,maks:NV.maks,diam:NV.diam,gerak:NV.gerak,track:NV.track.slice(-600)})); }catch(e){}
+}
+function nvMulai(){
+  if(!NV||NV.aktif) return;
+  NV.aktif=true; NV.t0=Date.now(); NV.jarak=0; NV.maks=0; NV.diam=0; NV.gerak=0; NV.track=NV.pos?[{lat:NV.pos.lat,lng:NV.pos.lng}]:[]; NV.bicara={}; NV.ikuti=true;
+  nvLayarNyala(); NV.suara=NV.suara!==false;
+  try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.lang='id-ID'; speechSynthesis.speak(u); } }catch(e){}
+  nvBicara('Perjalanan dimulai. Hati-hati di jalan.');
+  NV.drafTimer=setInterval(nvDraft,10000);
+  nvSet('nvBtnMulai','Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
+  nvTampil();
+}
+function nvTombolUtama(){ if(NV.aktif) nvSelesai(false); else nvMulai(); }
+function nvSelesai(tiba){
+  if(!NV||!NV.aktif) return;
+  NV.aktif=false; NV.tibaWaktu=Date.now(); NV.tibaOk=!!tiba; clearInterval(NV.drafTimer);
+  try{ localStorage.removeItem(NV_DRAFT_KEY); }catch(e){}
+  if(tiba) nvBicara('Anda telah tiba di tujuan');
+  nvRingkasan();
+}
+function nvStat(){
+  const total=(NV.tibaWaktu-NV.t0)/1000, rata=NV.gerak>5?NV.jarak/NV.gerak*3.6:0;
+  return {tgl:new Date(NV.t0).toISOString().slice(0,10), mulai:new Date(NV.t0).toISOString(), tiba:new Date(NV.tibaWaktu).toISOString(), sampai:NV.tibaOk,
+    jarakKm:+(NV.jarak/1000).toFixed(2), durMenit:Math.round(total/60), gerakMenit:Math.round(NV.gerak/60), diamMenit:Math.round(NV.diam/60), rataKmj:+rata.toFixed(1), maksKmj:Math.round(NV.maks), total, rata};
+}
+function nvRingkasan(){
+  const s=nvStat(), box=nvEl('nvSum'); if(!box) return;
+  box.innerHTML=`<div class="nv-sum-card">
+    <h3>${s.sampai?'Anda sudah tiba':'Perjalanan selesai'}</h3>
+    <div class="nv-sum-sub">${escapeHtml(NV.judul)}</div>
+    <div class="nv-sum-grid">
+      <div><span>Jarak tempuh</span><b>${s.jarakKm.toFixed(1).replace('.',',')} km</b></div>
+      <div><span>Lama perjalanan</span><b>${nvDur(s.total)}</b></div>
+      <div><span>Kecepatan rata-rata</span><b>${s.rata?s.rata.toFixed(0):'0'} km/j</b></div>
+      <div><span>Kecepatan tertinggi</span><b>${s.maksKmj} km/j</b></div>
+      <div><span>Waktu bergerak</span><b>${nvDur(NV.gerak)}</b></div>
+      <div><span>Waktu berhenti</span><b>${nvDur(NV.diam)}</b></div>
+      <div><span>Berangkat</span><b>${nvJamStr(NV.t0)}</b></div>
+      <div><span>${s.sampai?'Tiba':'Selesai'}</span><b>${nvJamStr(NV.tibaWaktu)}</b></div>
+    </div>
+    <div class="nv-sum-btns">
+      <button type="button" class="btn btn-primary" onclick="nvSimpan()">Simpan ke Job</button>
+      <button type="button" class="btn btn-outline" onclick="nvBuang()">Buang</button>
+    </div></div>`;
+  box.style.display='flex';
+}
+function nvSimpan(){
+  const s=nvStat(), j=jobs.find(x=>String(x.id)===String(NV.job.id)); if(!j){ toast('Job tidak ditemukan'); return; }
+  const tr=NV.track, n=tr.length, step=Math.max(1,Math.ceil(n/150));
+  const jejak=tr.filter((_,i)=>i%step===0||i===n-1).map(p=>[+p.lat.toFixed(5),+p.lng.toFixed(5)]);
+  j.perjalanan=Array.isArray(j.perjalanan)?j.perjalanan:[];
+  j.perjalanan.push({tgl:s.tgl,mulai:s.mulai,tiba:s.tiba,sampai:s.sampai,jarakKm:s.jarakKm,durMenit:s.durMenit,gerakMenit:s.gerakMenit,diamMenit:s.diamMenit,rataKmj:s.rataKmj,maksKmj:s.maksKmj,jejak});
+  saveJobs(); toast('Ringkasan perjalanan tersimpan di job'); nvTutup(true);
+}
+function nvBuang(){ nvTutup(true); }
+function nvGMaps(){
+  const t=NV.tujuan; window.open(`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}&travelmode=motorcycle`,'_blank','noopener');
+}
+function nvSuaraToggle(){ NV.suara=!NV.suara; nvSet('nvBtnSuara',NV.suara?'Suara: Nyala':'Suara: Mati'); if(!NV.suara){ try{speechSynthesis.cancel();}catch(e){} } }
+function nvPusat(){ NV.ikuti=true; nvMarkerPos(); }
+function nvTutup(paksa){
+  if(!NV) return;
+  if(NV.aktif && !paksa){ if(confirm('Perjalanan masih berjalan. Akhiri sekarang dan lihat ringkasan?')) nvSelesai(false); return; }
+  if(NV.watch!==null&&NV.watch!==undefined) navigator.geolocation.clearWatch(NV.watch);
+  clearInterval(NV.drafTimer); try{ if(NV.wake) NV.wake.release(); }catch(e){}
+  try{ speechSynthesis.cancel(); }catch(e){}
+  try{ if(NV.map) NV.map.remove(); }catch(e){}
+  document.removeEventListener('visibilitychange',nvVisibel);
+  const ov=nvEl('nvOv'); if(ov) ov.remove(); document.body.classList.remove('nv-open'); NV=null;
+}
+function nvVisibel(){ if(NV && document.visibilityState==='visible'){ nvLayarNyala(); if(NV.map) setTimeout(()=>NV.map.invalidateSize(),200); } }
+async function nvBuka(jobId){
+  const j=jobs.find(x=>String(x.id)===String(jobId)); if(!j){ toast('Job tidak ditemukan'); return; }
+  const tujuan=parseCoordString(j.koordinat)||parseMapsAntar(j.linkMaps);
+  if(!tujuan){ toast('Isi Titik Koordinat lokasi acara dulu di Edit Job.'); return; }
+  if(!('geolocation' in navigator)){ toast('Browser ini tidak mendukung GPS.'); return; }
+  if(NV) nvTutup(true);
+  NV={job:j,tujuan,rute:null,idx:0,pos:null,kec:0,maks:0,jarak:0,diam:0,gerak:0,track:[],aktif:false,suara:true,ikuti:true,sisa:0,sisaAda:false,
+      judul:`${j.namaKlien||'Job'} · ${j.jenisAcara==='Lainnya'?(j.jenisAcaraLain||'Acara'):(j.jenisAcara||'Acara')}`};
+  const riwayat=(j.perjalanan||[]).slice(-1)[0];
+  const ov=document.createElement('div'); ov.id='nvOv'; ov.className='nv-ov';
+  ov.innerHTML=`
+    <div class="nv-top"><div class="nv-ins" id="nvIns"><small>Menunggu sinyal GPS...</small></div><button type="button" class="nv-x" onclick="nvTutup()" aria-label="Tutup">&times;</button></div>
+    <div class="nv-judul">${escapeHtml(NV.judul)} <span id="nvGps"></span></div>
+    <div class="nv-map" id="nvMap"><div class="nv-nomap">Peta sedang dimuat. Kecepatan dan jarak tetap dihitung dari GPS.</div></div>
+    <div class="nv-bot">
+      <div class="nv-speed"><b id="nvKec">0</b><span>km/j</span></div>
+      <div class="nv-stats"><div><span>Sisa</span><b id="nvSisa">-</b></div><div><span>Tiba sekitar</span><b id="nvEta">-</b></div><div><span>Durasi</span><b id="nvDur">0 mnt</b></div></div>
+      ${riwayat?`<div class="nv-last">Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</div>`:''}
+      <div class="nv-btns">
+        <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">Mulai</button>
+        <button type="button" class="btn btn-outline" id="nvBtnSuara" onclick="nvSuaraToggle()">Suara: Nyala</button>
+        <button type="button" class="btn btn-outline" onclick="nvPusat()">Pusatkan</button>
+        <button type="button" class="btn btn-outline" onclick="nvGMaps()">Google Maps</button>
+      </div>
+    </div>
+    <div class="nv-sum" id="nvSum" style="display:none"></div>`;
+  document.body.appendChild(ov); document.body.classList.add('nv-open');
+  document.addEventListener('visibilitychange',nvVisibel);
+  nvLayarNyala();
+  // GPS langsung dinyalakan supaya posisi terlihat sebelum Mulai
+  NV.watch=navigator.geolocation.watchPosition(nvPosisi,err=>{
+    nvSet('nvGps',err&&err.code===1?'Izin lokasi ditolak':'GPS belum dapat sinyal');
+  },{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+  // Peta
+  try{
+    if(!document.getElementById('nvCss')){ const l=document.createElement('link'); l.id='nvCss'; l.rel='stylesheet'; l.href=NV_PUSTAKA_CSS; document.head.appendChild(l); }
+    await libMuat('leaflet'); if(NV){ const mp=nvEl('nvMap'); if(mp) mp.innerHTML=''; nvPetaMuat(); setTimeout(()=>NV&&NV.map&&NV.map.invalidateSize(),250); nvMarkerPos(); }
+  }catch(e){ const mp=nvEl('nvMap'); if(mp) mp.innerHTML='<div class="nv-nomap">Peta tidak bisa dimuat (periksa internet). Kecepatan, jarak, dan rute tetap dihitung dari GPS.</div>'; }
+  // Rute: dari posisi sekarang (atau titik studio bila GPS belum ada)
+  const dari=await new Promise(res=>{ if(NV&&NV.pos) return res(NV.pos); let n=0; const iv=setInterval(()=>{ n++; if(!NV){clearInterval(iv);return res(null);} if(NV.pos||n>=10){ clearInterval(iv); res(NV.pos||ORIGIN_COORD); } },500); });
+  if(!NV||!dari) return;
+  try{ const r=await nvAmbilRute(dari,tujuan); if(!NV) return; NV.rute=r; NV.idx=0; nvSimpanCacheRute(j.id,r); }
+  catch(e){ if(!NV) return; const c=nvMuatCacheRute(j.id); if(c){ NV.rute=c; toast('Memakai rute tersimpan (tanpa internet).'); } else toast('Rute belum bisa dihitung. Memakai jarak lurus ke tujuan.'); }
+  if(NV){ nvGambarRute(); nvHitungProgres(); nvTampil(); }
 }
 
 /* ---- Estimasi jarak & waktu tempuh real (rute kendaraan via OSRM) - async + cache + timeout ----
@@ -12612,6 +12909,7 @@ function kmOpenRowMenu(btn){
     <button type="button" role="menuitem" data-view-job="${escapeHtml(id)}">${ic('eye')} Lihat detail</button>
     <button type="button" role="menuitem" class="admin-only" data-edit="${escapeHtml(id)}">${ic('edit')} Edit</button>
     <button type="button" role="menuitem" data-open-maps="${escapeHtml(id)}">${ic('map')} Buka di Maps</button>
+    <button type="button" role="menuitem" data-nav-job="${escapeHtml(id)}">${ic('pin')} Navigasi Motor</button>
     <button type="button" role="menuitem" class="danger admin-only" data-delete="${escapeHtml(id)}">${ic('trash')} Hapus</button>`;
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
@@ -13912,9 +14210,11 @@ function openDateModal(dateIso){
         ${(j.addOn||'').trim() ? `<div class="mj-row"><span>Add-On</span><span style="text-align:right;white-space:normal;word-break:break-word;max-width:65%;">${escapeHtml(j.addOn.trim())}</span></div>` : ''}
         ${isAdmin() ? `<div class="mj-row"><span>WhatsApp</span><span>${escapeHtml(j.noWhatsapp||'-')}</span></div>` : ''}
         <div class="mj-row"><span>Vendor</span><span>${escapeHtml(vendorDisplay(j))}</span></div>
+        ${(j.perjalanan&&j.perjalanan.length)?(()=>{ const q=j.perjalanan[j.perjalanan.length-1]; return `<div class="mj-row"><span>Perjalanan</span><span style="text-align:right;">${String(q.jarakKm).replace('.',',')} km · ${q.durMenit} mnt · rata-rata ${Math.round(q.rataKmj)} km/j</span></div>`; })():''}
         ${timLainSaya(j).length?`<div class="mj-row"><span>Tim/Freelancer</span><span>${escapeHtml(namaTimLengkap(j, j.timFreelancer)||'-')}</span></div>`:''}
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" data-open-maps="${j.id}">${ic('map')} Buka di Maps</button>
+          <button type="button" class="btn btn-outline" data-nav-job="${j.id}">${ic('pin')} Navigasi Motor</button>
           <button type="button" class="btn btn-outline" data-gcal="${j.id}">${ic('calendar')} Tambah ke Google Calendar</button>
           <button type="button" class="btn btn-outline" data-ics="${j.id}">${ic('download')} Unduh .ics</button>
           <button type="button" class="btn btn-outline admin-only" data-edit="${j.id}">${ic('edit')} Edit Job</button>
@@ -21117,12 +21417,20 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.38.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.39.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.39.0',
+    tanggal: '19 Desember 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Navigasi Motor untuk hari H. Dari menu titik tiga job atau pop-up tanggal di Kalender, buka Navigasi Motor untuk melihat peta, rute ke lokasi acara, kecepatan langsung, arah belokan dengan suara bahasa Indonesia, dan layar yang tetap menyala. Butuh Titik Koordinat di job.' },
+      { kategori: 'Fitur', teks: 'Setelah sampai, muncul ringkasan perjalanan: jarak, lama, kecepatan rata-rata dan tertinggi, waktu bergerak dan berhenti, serta jam berangkat dan tiba. Ringkasan bisa disimpan ke job dan tampil di detailnya.' },
+    ]
+  },
   {
     version: '1.38.0',
     tanggal: '19 Desember 2026',
@@ -22567,6 +22875,8 @@ document.addEventListener('click', (e)=>{
 
   const openMapsBtn = e.target.closest('[data-open-maps]');
   if(openMapsBtn){ openJobMaps(openMapsBtn.dataset.openMaps); return; }
+  const navJobBtn = e.target.closest('[data-nav-job]');
+  if(navJobBtn){ const kmm=document.getElementById('kmRowMenu'); if(kmm) kmm.remove(); nvBuka(navJobBtn.dataset.navJob); return; }
 
   const hhBufBtn = e.target.closest('[data-hh-buf]');
   if(hhBufBtn){ try{ localStorage.setItem(HH_BUF_KEY,hhBufBtn.dataset.hhBuf); }catch(_){}
@@ -28861,6 +29171,45 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 .task-auto-notes .warn{color:#b3261e; font-weight:600}
 .task-auto-tbl th,.task-auto-tbl td{padding:7px 8px; font-size:12.5px}
 .task-auto-tbl td:first-child,.task-auto-tbl th:first-child{text-align:left}
+</style>
+
+<style id="kmNavigasi">
+/* Navigasi Motor: layar penuh, huruf besar, kontras tinggi untuk dibaca di bawah matahari */
+body.nv-open{overflow:hidden}
+.nv-ov{position:fixed; inset:0; z-index:100000; display:flex; flex-direction:column; background:#fffdf5; color:#2a1d04;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
+.nv-top{display:flex; align-items:stretch; gap:8px; padding:10px 10px 6px}
+.nv-ins{flex:1; background:#2a1d04; color:#fff; border-radius:16px; padding:10px 14px; display:flex; flex-direction:column; justify-content:center; min-height:64px}
+.nv-ins b{font-size:26px; line-height:1.1; color:#ffc300}
+.nv-ins span{font-size:16px; font-weight:600; margin-top:2px}
+.nv-ins small{font-size:14px; opacity:.85}
+.nv-x{width:52px; border:0; border-radius:16px; background:#fff; font-size:30px; line-height:1; box-shadow:0 1px 6px rgba(0,0,0,.18); color:#2a1d04}
+.nv-judul{padding:0 14px 6px; font-size:12.5px; font-weight:700; color:#6b5710; display:flex; justify-content:space-between; gap:8px}
+.nv-judul #nvGps{color:#b3261e}
+.nv-map{flex:1; min-height:120px; position:relative; background:#efe9d2}
+.nv-nomap{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; font-size:13px; color:#6b5710}
+.nv-bot{padding:10px 12px 12px; background:#fff; border-top:2px solid #f1e2a0; box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+.nv-speed{display:flex; align-items:baseline; justify-content:center; gap:8px}
+.nv-speed b{font-size:64px; line-height:1; font-variant-numeric:tabular-nums; font-weight:800}
+.nv-speed span{font-size:18px; font-weight:700; color:#6b5710}
+.nv-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:6px 0 8px; text-align:center}
+.nv-stats span{display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6b5710}
+.nv-stats b{font-size:17px}
+.nv-last{text-align:center; font-size:12px; color:#6b5710; margin-bottom:8px}
+.nv-btns{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.nv-btns .nv-main{grid-column:1 / -1; font-size:18px; padding:14px}
+.nv-btns .nv-main.stop{background:#b3261e; color:#fff; border-color:#8c1d18}
+.nv-pin{font-size:26px; line-height:1; filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.nv-me i{display:block; width:20px; height:20px; border-radius:50%; background:#2563eb; border:3px solid #fff; box-shadow:0 0 0 3px rgba(37,99,235,.35),0 1px 4px rgba(0,0,0,.4)}
+.nv-sum{position:absolute; inset:0; z-index:5; background:rgba(42,29,4,.55); display:flex; align-items:flex-end; justify-content:center}
+.nv-sum-card{width:100%; max-width:520px; background:#fff; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.nv-sum-card h3{margin:0; font-size:22px}
+.nv-sum-sub{font-size:13px; color:#6b5710; margin:2px 0 12px}
+.nv-sum-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 14px}
+.nv-sum-grid span{display:block; font-size:11.5px; font-weight:700; color:#6b5710; text-transform:uppercase; letter-spacing:.5px}
+.nv-sum-grid b{font-size:19px}
+.nv-sum-btns{display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-top:16px}
+@media(min-width:900px){ .nv-ov{max-width:520px; margin:0 auto; border-left:1px solid #efe2a8; border-right:1px solid #efe2a8} }
 </style>
 
 </body>
