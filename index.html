@@ -6373,6 +6373,41 @@ function plUbahReset(grup,jobId){
 /* ---- Target omzet bulanan (Admin) ---- */
 const TARGET_KEY='kaoneMotret_targetBulanan_v1';
 let TARGET_BULAN=(()=>{try{const v=JSON.parse(localStorage.getItem(TARGET_KEY)||'null'); return {omzet:(v&&Number(v.omzet)>0)?Math.round(Number(v.omzet)):0};}catch(e){return {omzet:0};}})();
+/* ---------- Pengaturan Bagi Otomatis (Adil): templat jam, peserta, istirahat ---------- */
+const ROTASI_KEY='kaoneMotret_rotasiCfg_v1';
+const ROTASI_DEFAULT={
+  wedding:'08:00-12:00, 12:00-14:00, 14:00-16:00, 16:00-18:00',
+  umum:'08:00-10:00, 10:00-12:00, 12:00-14:00, 14:00-16:00, 16:00-18:00',
+  mgSehari:'08:00-10:00',
+  mg2Mulai:'09:00', mg2Selesai:'18:00', mg2Shift:8,
+  restMulai:'23:00', restSelesai:'05:00',
+  jendelaHari:60, molor:0, adminIstirahat:true, peserta:{}
+};
+function rtParseSlots(str){
+  return String(str||'').split(',').map(x=>x.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/)).filter(Boolean)
+    .map(m=>({a:Number(m[1])*60+Number(m[2]), b:Number(m[3])*60+Number(m[4])})).filter(s=>s.b>s.a && s.b<=1440);
+}
+function normRotasiCfg(o){
+  const d=ROTASI_DEFAULT, c={...d,...(o&&typeof o==='object'?o:{})};
+  ['wedding','umum','mgSehari'].forEach(k=>{ if(!rtParseSlots(c[k]).length) c[k]=d[k]; });
+  ['mg2Mulai','mg2Selesai','restMulai','restSelesai'].forEach(k=>{ if(!/^\d{1,2}:\d{2}$/.test(String(c[k]||''))) c[k]=d[k]; });
+  c.mg2Shift=Math.min(16,Math.max(2,Number(c.mg2Shift)||d.mg2Shift));
+  c.jendelaHari=Math.min(365,Math.max(7,Math.round(Number(c.jendelaHari)||d.jendelaHari)));
+  c.molor=Math.min(3,Math.max(0,Math.round(Number(c.molor)||0)));
+  c.adminIstirahat=c.adminIstirahat!==false;
+  if(!c.peserta||typeof c.peserta!=='object'||Array.isArray(c.peserta)) c.peserta={};
+  return c;
+}
+let ROTASI_CFG=(()=>{try{return normRotasiCfg(JSON.parse(localStorage.getItem(ROTASI_KEY)||'null'));}catch(e){return normRotasiCfg(null);}})();
+function saveRotasiCfg(){
+  try{ localStorage.setItem(ROTASI_KEY,JSON.stringify(ROTASI_CFG)); }catch(e){}
+  try{ pushToCloud(); }catch(e){}
+}
+function rtPeserta(userId){
+  const p=ROTASI_CFG.peserta[String(userId)]||{};
+  return {rotasi:p.rotasi!==false, istirahat:p.istirahat!==false};
+}
+
 function tgRp(v){ v=Number(v)||0; const s=v<0?'-':'', x=Math.abs(v), dec=a=>(Math.round(a*10)/10).toString().replace('.',','); return s+'Rp '+(x>=1e9?dec(x/1e9)+' M':x>=1e6?dec(x/1e6)+' jt':x>=1e3?Math.round(x/1e3)+' rb':x); }
 function tgData(){
   const now=new Date(), months=[], idx={};
@@ -7026,7 +7061,7 @@ function cetakSectionHtml(d){
 }
 
 function collectAllData(){
-  return { jobs, tasks, bonusAdjustments, bonusClaims, hargaCetak: HARGA_CETAK, ongkirAntar: ONGKIR_ANTAR, pesanSelesai: PESAN_SELESAI_TPL, pesanBooking: PESAN_BOOKING_TPL, pesanH1: PESAN_H1_TPL, pesanLunas: PESAN_LUNAS_TPL, pesanTerima: PESAN_TERIMA_TPL, targetBulanan: TARGET_BULAN, perlengkapan: PL_KUSTOM, formatSalinBulan: CPB_FORMAT, bonusRate: BONUS_PER_JAM, minKlaimTunai: MIN_KLAIM_TUNAI, minKlaimWdp: MIN_KLAIM_WDP, reports, thanksOverrides, thanksFontSize, posterThemeOverrides, layoutOverrides };
+  return { jobs, tasks, bonusAdjustments, bonusClaims, hargaCetak: HARGA_CETAK, ongkirAntar: ONGKIR_ANTAR, pesanSelesai: PESAN_SELESAI_TPL, pesanBooking: PESAN_BOOKING_TPL, pesanH1: PESAN_H1_TPL, pesanLunas: PESAN_LUNAS_TPL, pesanTerima: PESAN_TERIMA_TPL, targetBulanan: TARGET_BULAN, perlengkapan: PL_KUSTOM, formatSalinBulan: CPB_FORMAT, rotasiCfg: ROTASI_CFG, bonusRate: BONUS_PER_JAM, minKlaimTunai: MIN_KLAIM_TUNAI, minKlaimWdp: MIN_KLAIM_WDP, reports, thanksOverrides, thanksFontSize, posterThemeOverrides, layoutOverrides };
 }
 function applyAllData(data){
   if(!data) return;
@@ -7043,6 +7078,7 @@ function applyAllData(data){
   if(typeof data.pesanTerima==='string' && data.pesanTerima.trim()){ PESAN_TERIMA_TPL=data.pesanTerima; try{ localStorage.setItem(PESAN_TERIMA_KEY,PESAN_TERIMA_TPL); }catch(e){} }
   if(data.targetBulanan && typeof data.targetBulanan==='object'){ const tv=Number(data.targetBulanan.omzet); TARGET_BULAN={omzet:tv>0?Math.round(tv):0}; try{ localStorage.setItem(TARGET_KEY,JSON.stringify(TARGET_BULAN)); }catch(e){} }
   if(data.perlengkapan && typeof data.perlengkapan==='object' && !Array.isArray(data.perlengkapan)){ PL_KUSTOM=data.perlengkapan; try{ localStorage.setItem(PL_KEY,JSON.stringify(PL_KUSTOM)); }catch(e){} }
+  if(data.rotasiCfg && typeof data.rotasiCfg==='object'){ ROTASI_CFG=normRotasiCfg(data.rotasiCfg); try{ localStorage.setItem(ROTASI_KEY,JSON.stringify(ROTASI_CFG)); }catch(e){} }
   if(data.formatSalinBulan && typeof data.formatSalinBulan==='object'){ CPB_FORMAT=normCpbFormat(data.formatSalinBulan); try{ localStorage.setItem(CPB_FORMAT_KEY,JSON.stringify(CPB_FORMAT)); }catch(e){} }
   if(typeof data.bonusRate==='number' && Number.isFinite(data.bonusRate) && data.bonusRate>=0) BONUS_PER_JAM = data.bonusRate;
   if(typeof data.minKlaimTunai==='number' && Number.isFinite(data.minKlaimTunai) && data.minKlaimTunai>=0) MIN_KLAIM_TUNAI = data.minKlaimTunai;
@@ -17892,6 +17928,230 @@ function bindTaskJobPickerOutsideClick(scopeEl){
   };
   document.addEventListener('click', taskJobPickerOutsideHandler);
 }
+/* ---------- BAGI OTOMATIS (ADIL) ----------
+   Mengisi form "Bagi Tugas Baru" dengan usulan akun, role, dan jam kerja. Admin tetap bisa
+   mengubah apa pun sebelum menyimpan, jadi pengecekan bentrok dan notifikasi memakai jalur lama.
+   Ukuran adil = total jam kerja tiap orang dalam ROTASI_CFG.jendelaHari hari di sekitar tanggal job. */
+function rtMin(s){ const m=String(s||'').match(/^(\d{1,2}):(\d{2})$/); return m?Number(m[1])*60+Number(m[2]):0; }
+function rtHm(min){ min=((Math.round(min)%1440)+1440)%1440; return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0'); }
+function rtJam(n){ return (Math.round(n*10)/10).toString().replace('.',',')+' jam'; }
+function rtKlasifikasi(job){
+  const jenis=job.jenisAcara==='Lainnya'?(job.jenisAcaraLain||'Lainnya'):(job.jenisAcara||'');
+  let durasi=Math.max(1,getJobDurasiHari(job));
+  const mg=/m[ae]r?gondang/i.test(jenis);
+  if(mg && /\b2\s*hari/i.test(jenis) && durasi<2) durasi=2;
+  const wedding=!mg && /wedding/i.test(jenis);
+  const tipe=mg?(durasi>=2?'mg2':'mg1'):(wedding?'wedding':'umum');
+  return {jenis, durasi, tipe, video:layananMediaKey(job)!=='foto'};
+}
+function rtRiwayat(job,pool){
+  const info={}; pool.forEach(a=>{ info[String(a.id)]={jam:0,vid:0,foto:0,terakhir:''}; });
+  const t0=new Date((job.tanggalAcara||'')+'T00:00:00').getTime();
+  const W=ROTASI_CFG.jendelaHari*86400000;
+  (tasks||[]).forEach(t=>{
+    const i=info[String(t.userId)]; if(!i || String(t.jobId)===String(job.id)) return;
+    const d=getTaskDate(t); const ms=d?new Date(d+'T00:00:00').getTime():NaN;
+    if(Number.isFinite(t0) && Number.isFinite(ms) && Math.abs(ms-t0)>W) return;
+    i.jam+=taskHours(t);
+    if(t.role==='Videografer') i.vid++; else i.foto++;
+    if(d && d>i.terakhir) i.terakhir=d;
+  });
+  return info;
+}
+function rtPecahHari(a,b){
+  const out=[];
+  while(a<b){ const h=Math.floor(a/1440)+1; const e=Math.min(b,h*1440); out.push({hari:h,a:a-(h-1)*1440,b:e-(h-1)*1440}); a=e; }
+  return out;
+}
+function rtGabung(rs){
+  const s=rs.slice().sort((x,y)=>x[0]-y[0]), out=[];
+  s.forEach(r=>{ const l=out[out.length-1]; if(l && r[0]<=l[1]) l[1]=Math.max(l[1],r[1]); else out.push([r[0],r[1]]); });
+  return out;
+}
+function rtKurang(rentang, potong){
+  let sisa=[rentang.slice()];
+  rtGabung(potong).forEach(p=>{
+    const baru=[];
+    sisa.forEach(r=>{
+      if(p[1]<=r[0] || p[0]>=r[1]){ baru.push(r); return; }
+      if(p[0]>r[0]) baru.push([r[0],p[0]]);
+      if(p[1]<r[1]) baru.push([p[1],r[1]]);
+    });
+    sisa=baru;
+  });
+  return sisa.filter(r=>r[1]>r[0]);
+}
+function rtBuatRencana(job,opt){
+  const cfg=ROTASI_CFG, k=rtKlasifikasi(job), molor=(opt.molor||0)*60, pool=opt.pool;
+  if(!pool.length) return {error:'Belum ada anggota tim yang tersedia untuk dibagi.'};
+  const info=rtRiwayat(job,pool), ids=pool.map(a=>String(a.id));
+  const nama=id=>id==='__admin'?'Admin':((pool.find(a=>String(a.id)===id)||{}).username||id);
+  const tot={}; ids.forEach(id=>{ tot[id]=info[id].jam; });
+  const abs={}; ids.forEach(id=>{ abs[id]=[]; });
+  const role={}, notes=[], warn=[];
+  const base=rtParseSlots(k.tipe==='wedding'?cfg.wedding:k.tipe==='mg1'?cfg.mgSehari:cfg.umum);
+  const jA=base[0].a, jB=base[base.length-1].b;
+  const akhirHari=h=>h===k.durasi?Math.min(1440,jB+molor):jB;
+  const tie=(a,b)=>{
+    const d=tot[a]-tot[b]; if(Math.abs(d)>0.01) return d;
+    const t=String(info[a].terakhir).localeCompare(String(info[b].terakhir)); if(t) return t;
+    return a.localeCompare(b);
+  };
+  const pilih=excl=>{ let c=ids.filter(x=>x!==excl); if(!c.length) c=ids.slice(); return c.sort(tie)[0]; };
+  const tambah=(id,a,b)=>{ abs[id].push([a,b]); tot[id]+=(b-a)/60; };
+  const pilihRole=(daftar)=>{
+    const urut=daftar.slice().sort((a,b)=>((info[a].vid-info[a].foto)-(info[b].vid-info[b].foto))||tie(a,b));
+    const nVid=Math.floor(urut.length/2);
+    urut.forEach((id,i)=>{ role[id]=i<nVid?'Videografer':'Fotografer'; });
+    if(urut.length<2) warn.push('Hanya 1 orang tersedia, peran Videografer belum terisi.');
+  };
+  const sebutMolor=molor?` Perkiraan molor ${opt.molor} jam ditambahkan di akhir.`:'';
+  const labelJenis=`${k.jenis||'Acara'}, ${layananMediaLabel(job)}`;
+
+  if(!k.video && k.tipe!=='mg2'){
+    // Foto saja: slot dibagi berurutan ke orang dengan jam kerja paling sedikit
+    for(let h=1;h<=k.durasi;h++){
+      base.forEach((s,i)=>{
+        const b=(h===k.durasi && i===base.length-1)?Math.min(1440,s.b+molor):s.b;
+        tambah(pilih(null),(h-1)*1440+s.a,(h-1)*1440+b);
+      });
+    }
+    ids.forEach(id=>{ role[id]='Fotografer'; });
+    notes.push(`${labelJenis}: ${base.length} slot per hari, tiap slot diberikan ke orang dengan jam kerja paling sedikit.${sebutMolor}`);
+  } else if(!k.video && k.tipe==='mg2'){
+    // Margondang 2 Hari, foto saja: shift bergantian sepanjang rentang
+    const mulai=rtMin(cfg.mg2Mulai), akhir=Math.min(k.durasi*1440,(k.durasi-1)*1440+rtMin(cfg.mg2Selesai)+molor);
+    const L=cfg.mg2Shift*60, cuts=[];
+    for(let t=mulai;t<akhir;t+=L) cuts.push(t);
+    if(cuts.length>1 && akhir-cuts[cuts.length-1]<L/2) cuts.pop();
+    let prev=null;
+    cuts.forEach((c,i)=>{ const e=i+1<cuts.length?cuts[i+1]:akhir; const id=pilih(ids.length>1?prev:null); tambah(id,c,e); prev=id; });
+    ids.forEach(id=>{ role[id]='Fotografer'; });
+    notes.push(`${labelJenis}: dibagi jadi ${cuts.length} shift sekitar ${cfg.mg2Shift} jam dari ${cfg.mg2Mulai} hari pertama sampai ${cfg.mg2Selesai} hari terakhir, saling bergantian dan tidak ada orang yang sama dua shift berturut-turut.${sebutMolor}`);
+  } else if(k.tipe!=='mg2'){
+    // Foto + Video: tanpa pergantian, peran tetap selama job
+    const dipilih=ids.slice().sort(tie).slice(0,2);
+    for(let h=1;h<=k.durasi;h++) dipilih.forEach(id=>tambah(id,(h-1)*1440+jA,(h-1)*1440+akhirHari(h)));
+    pilihRole(dipilih);
+    notes.push(`${labelJenis}: tanpa pergantian. Dipilih ${dipilih.length} orang dengan jam kerja paling sedikit, dan peran Fotografer atau Videografer digilir adil antar job.${sebutMolor}`);
+  } else {
+    // Margondang 2 Hari, foto + video: semua orang bekerja, ada jendela istirahat tengah malam
+    const mulai=rtMin(cfg.mg2Mulai), akhir=Math.min(k.durasi*1440,(k.durasi-1)*1440+rtMin(cfg.mg2Selesai)+molor);
+    pilihRole(ids);
+    const peserta=ids.filter(id=>rtPeserta(id).istirahat).sort((a,b)=>nama(a).localeCompare(nama(b)));
+    if(cfg.adminIstirahat) peserta.push('__admin');
+    const N=peserta.length, rest={}; ids.forEach(id=>{ rest[id]=[]; });
+    if(N<3){
+      notes.push(`${labelJenis}: tanpa pergantian, semua bekerja sepanjang acara. Jadwal istirahat tidak dibuat karena peserta istirahat kurang dari 3 orang.`);
+    } else {
+      const kk=N-2, w=Math.ceil(N/kk);
+      let rs=rtMin(cfg.restMulai), re=rtMin(cfg.restSelesai); if(re<=rs) re+=1440;
+      const dur=(re-rs)/w;
+      const sebelum=(jobs||[]).filter(x=>{ const q=rtKlasifikasi(x); return q.tipe==='mg2'&&q.video&&String(x.id)!==String(job.id)&&((x.tanggalAcara||'')<(job.tanggalAcara||'')||((x.tanggalAcara||'')===(job.tanggalAcara||'')&&(x.createdAt||0)<(job.createdAt||0))); }).length;
+      notes.push(`${labelJenis}: semua bekerja, dengan istirahat tengah malam ${cfg.restMulai}-${cfg.restSelesai}. Selalu ada 2 orang yang bekerja, jadi ${kk} orang istirahat bersamaan (${rtJam(dur/60)} per orang).`);
+      for(let m=1;m<=k.durasi-1;m++){
+        const off=(sebelum+m-1)%N, urut=peserta.slice(off).concat(peserta.slice(0,off));
+        for(let i=0;i<w;i++){
+          const grup=urut.slice(i*kk,(i+1)*kk); if(!grup.length) continue;
+          const a=(m-1)*1440+rs+i*dur, b=a+dur;
+          grup.forEach(id=>{ if(id!=='__admin') rest[id].push([a,b]); });
+          const kerja=peserta.filter(x=>!grup.includes(x));
+          notes.push(`Malam ${m}, ${rtHm(a)}-${rtHm(b)}: istirahat ${grup.map(nama).join(' dan ')}; bekerja ${kerja.map(nama).join(' dan ')}.`);
+        }
+      }
+    }
+    ids.forEach(id=>{ const kurang=rtKurang([mulai,akhir],rest[id]); kurang.forEach(r=>{ abs[id].push([r[0],r[1]]); tot[id]+=(r[1]-r[0])/60; }); });
+    if(molor) notes.push(`Perkiraan molor ${opt.molor} jam ditambahkan di akhir hari terakhir.`);
+  }
+
+  const items=[], ringkas=[];
+  ids.forEach(id=>{
+    const gab=rtGabung(abs[id]); const days={};
+    gab.forEach(r=>rtPecahHari(r[0],r[1]).forEach(p=>{ (days[p.hari]=days[p.hari]||[]).push({mulai:rtHm(p.a), selesai:rtHm(p.b)}); }));
+    const hari=gab.reduce((s,r)=>s+(r[1]-r[0])/60,0);
+    ringkas.push({nama:nama(id), lama:info[id].jam, tambah:hari});
+    if(!Object.keys(days).length) return;
+    const akun=pool.find(a=>String(a.id)===id);
+    items.push({userId:akun.id, username:akun.username, role:role[id]||'Fotografer', days});
+  });
+  if(items.length<ids.length && ids.length>1) notes.push('Anggota yang tidak muncul di usulan tidak kebagian slot di job ini, menjadi prioritas di job berikutnya.');
+  return {items, notes, warn, ringkas, jendela:cfg.jendelaHari};
+}
+function rtInfoHtml(p){
+  const baris=p.ringkas.map(r=>`<tr><td>${escapeHtml(r.nama)}</td><td>${rtJam(r.lama)}</td><td>+${rtJam(r.tambah)}</td><td><b>${rtJam(r.lama+r.tambah)}</b></td></tr>`).join('');
+  return `<div class="task-auto-res">
+    <div class="task-auto-ok">${ic('check-circle')} Usulan sudah diisikan ke daftar di bawah. Periksa dulu, ubah kalau perlu, lalu simpan.</div>
+    <ul class="task-auto-notes">${p.notes.map(n=>`<li>${escapeHtml(n)}</li>`).join('')}${p.warn.map(n=>`<li class="warn">${escapeHtml(n)}</li>`).join('')}</ul>
+    <div class="st-scroll"><table class="st-tbl task-auto-tbl"><tr><th>Anggota</th><th>${p.jendela} hari terakhir</th><th>Job ini</th><th>Total</th></tr>${baris}</table></div>
+    <div class="task-auto-sub">Jam Anda sebagai admin yang ikut menyisip tidak dihitung dalam pembagian.</div>
+  </div>`;
+}
+function rtPanelCtlHtml(){
+  const cfg=ROTASI_CFG, ak=taskEligibleAccounts(), rot=ak.filter(a=>rtPeserta(a.id).rotasi);
+  const chips=rot.length?rot.map(a=>`<label class="task-auto-chip"><input type="checkbox" data-rt-hadir="${escapeHtml(a.id)}" checked> ${escapeHtml(a.username)}</label>`).join(''):`<span class="task-auto-sub">Belum ada akun tim yang ikut rotasi. Nyalakan di Aturan &amp; peserta.</span>`;
+  const akunRows=ak.map(a=>{ const p=rtPeserta(a.id); return `<div class="task-auto-prow"><b>${escapeHtml(a.username)}</b>
+      <label><input type="checkbox" data-rt-rot="${escapeHtml(a.id)}" ${p.rotasi?'checked':''}> Ikut rotasi</label>
+      <label><input type="checkbox" data-rt-ist="${escapeHtml(a.id)}" ${p.istirahat?'checked':''}> Ikut jadwal istirahat</label></div>`; }).join('');
+  return `
+    <div class="task-auto-h">${ic('sparkle')} Bagi Otomatis (Adil)</div>
+    <p class="task-auto-p">Pilih job di atas, lalu usulan akun, role, dan jam kerja diisi otomatis sesuai jenis acara, layanan, dan jam kerja terkumpul tiap orang. Admin ikut bekerja menyisip dan tidak dihitung.</p>
+    <div class="task-auto-who"><span>Tersedia:</span>${chips}</div>
+    <div class="task-auto-row">
+      <label>Antisipasi molor
+        <select id="taskAutoMolor">${[0,1,2,3].map(n=>`<option value="${n}" ${cfg.molor===n?'selected':''}>${n?('+'+n+' jam'):'Tidak ada'}</option>`).join('')}</select>
+      </label>
+      <button type="button" class="btn btn-primary" onclick="jalankanBagiOtomatis()">${ic('sparkle')} Bagi Otomatis</button>
+    </div>
+    <details class="task-auto-set"><summary>${ic('settings')} Aturan &amp; peserta</summary>
+      <div class="task-auto-grid">
+        <label>Wedding (slot jam)<input id="rtCfgWedding" value="${escapeHtml(cfg.wedding)}"></label>
+        <label>Acara lain (slot jam)<input id="rtCfgUmum" value="${escapeHtml(cfg.umum)}"></label>
+        <label>Margondang sehari<input id="rtCfgMgSehari" value="${escapeHtml(cfg.mgSehari)}"></label>
+        <label>Margondang 2 Hari mulai<input id="rtCfgMg2Mulai" value="${escapeHtml(cfg.mg2Mulai)}"></label>
+        <label>Margondang 2 Hari selesai<input id="rtCfgMg2Selesai" value="${escapeHtml(cfg.mg2Selesai)}"></label>
+        <label>Panjang shift foto saja (jam)<input id="rtCfgMg2Shift" type="number" min="2" max="16" value="${cfg.mg2Shift}"></label>
+        <label>Istirahat mulai<input id="rtCfgRestMulai" value="${escapeHtml(cfg.restMulai)}"></label>
+        <label>Istirahat selesai<input id="rtCfgRestSelesai" value="${escapeHtml(cfg.restSelesai)}"></label>
+        <label>Hitung jam kerja dalam (hari)<input id="rtCfgJendela" type="number" min="7" max="365" value="${cfg.jendelaHari}"></label>
+        <label>Molor bawaan<select id="rtCfgMolor">${[0,1,2,3].map(n=>`<option value="${n}" ${cfg.molor===n?'selected':''}>${n?('+'+n+' jam'):'Tidak ada'}</option>`).join('')}</select></label>
+      </div>
+      <label class="task-auto-chip"><input type="checkbox" id="rtCfgAdmin" ${cfg.adminIstirahat?'checked':''}> Admin ikut jadwal istirahat</label>
+      <div class="task-auto-sub">Format slot: 08:00-12:00, 12:00-14:00. Tulis jam dengan format 24 jam.</div>
+      ${akunRows}
+      <div class="form-actions" style="justify-content:flex-start;margin-top:10px;"><button type="button" class="btn btn-outline" onclick="simpanAturanRotasi()">${ic('save')} Simpan aturan</button></div>
+    </details>`;
+}
+function rtPanelHtml(){ return `<div class="task-auto-box" id="taskAutoBox"><div id="taskAutoCtl">${rtPanelCtlHtml()}</div><div id="taskAutoInfo"></div></div>`; }
+function simpanAturanRotasi(){
+  const v=id=>(document.getElementById(id)||{}).value;
+  const peserta={};
+  taskEligibleAccounts().forEach(a=>{
+    const r=document.querySelector(`[data-rt-rot="${CSS.escape(String(a.id))}"]`), s=document.querySelector(`[data-rt-ist="${CSS.escape(String(a.id))}"]`);
+    peserta[String(a.id)]={rotasi:r?r.checked:true, istirahat:s?s.checked:true};
+  });
+  const baru=normRotasiCfg({wedding:v('rtCfgWedding'), umum:v('rtCfgUmum'), mgSehari:v('rtCfgMgSehari'), mg2Mulai:v('rtCfgMg2Mulai'), mg2Selesai:v('rtCfgMg2Selesai'),
+    mg2Shift:v('rtCfgMg2Shift'), restMulai:v('rtCfgRestMulai'), restSelesai:v('rtCfgRestSelesai'), jendelaHari:v('rtCfgJendela'), molor:v('rtCfgMolor'),
+    adminIstirahat:(document.getElementById('rtCfgAdmin')||{}).checked, peserta});
+  const salah=[['wedding','rtCfgWedding'],['umum','rtCfgUmum'],['mgSehari','rtCfgMgSehari']].filter(([k,id])=>rtParseSlots(v(id)).length===0);
+  ROTASI_CFG=baru; saveRotasiCfg();
+  const ctl=document.getElementById('taskAutoCtl'); if(ctl){ ctl.innerHTML=rtPanelCtlHtml(); const d=ctl.querySelector('details'); if(d) d.open=true; }
+  toast(salah.length?'Aturan disimpan. Ada format slot yang tidak terbaca, jadi memakai nilai sebelumnya.':'Aturan pembagian otomatis disimpan');
+}
+function jalankanBagiOtomatis(){
+  const job=taskFormJob();
+  if(!job){ toast('Pilih job dulu di bagian atas.'); return; }
+  const hadir=[...document.querySelectorAll('[data-rt-hadir]:checked')].map(x=>String(x.dataset.rtHadir));
+  const pool=taskEligibleAccounts().filter(a=>hadir.includes(String(a.id)));
+  if(!pool.length){ toast('Centang minimal satu anggota yang tersedia.'); return; }
+  if(taskFormAkunTugas.length && !confirm('Akun, role, dan jam yang sudah diisi akan diganti dengan usulan otomatis. Lanjutkan?')) return;
+  const molor=Number((document.getElementById('taskAutoMolor')||{}).value)||0;
+  const plan=rtBuatRencana(job,{pool, molor});
+  if(plan.error){ toast(plan.error); return; }
+  taskFormAkunTugas=plan.items;
+  refreshTaskAkunList(); refreshTaskCoverage();
+  const info=document.getElementById('taskAutoInfo'); if(info) info.innerHTML=rtInfoHtml(plan);
+}
+
 function buildTaskFormHtml(editTask){
   const people = taskEligibleAccounts();
   const editSlots = editTask ? getTaskSlots(editTask) : [];
@@ -17942,6 +18202,7 @@ function buildTaskFormHtml(editTask){
       </div>` : `
       <div class="full">
         <label>Akun Tim, Role, Hari &amp; Jam Kerja *</label>
+        ${rtPanelHtml()}
         <div class="honor-tim-list" id="taskAkunList">
           ${renderTaskAkunListHtml()}
         </div>
@@ -20856,12 +21117,21 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.37.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.38.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.38.0',
+    tanggal: '19 Desember 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Bagi Tugas kini punya tombol Bagi Otomatis (Adil). Akun, role, dan jam kerja diusulkan otomatis menurut jenis acara dan layanan, dengan giliran yang adil berdasarkan total jam kerja tiap orang. Usulan masih bisa diubah sebelum disimpan.' },
+      { kategori: 'Fitur', teks: 'Aturan bagi otomatis: Wedding 4 slot (08.00-12.00 lalu tiap 2 jam sampai 18.00), acara lain 5 slot per 2 jam, Foto + Video tanpa pergantian dengan peran digilir antar job, serta Margondang 2 Hari dengan shift bergantian atau jadwal istirahat tengah malam. Jam bisa diubah di Aturan dan peserta.' },
+      { kategori: 'Peningkatan', teks: 'Tersedia pilihan antisipasi molor 0 sampai 3 jam yang menambah jam di akhir acara.' },
+    ]
+  },
   {
     version: '1.37.0',
     tanggal: '19 Desember 2026',
@@ -28567,6 +28837,30 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
   .card-wide table.jobtable.dj tr.dj-row td.dj-num{text-align:left}
   .card-wide table.jobtable.dj .dj-acts{flex-wrap:nowrap}
 }
+</style>
+
+<style id="kmRotasi">
+/* Panel Bagi Otomatis (Adil) di form Bagi Tugas */
+.task-auto-box{border:1.5px dashed #e8d58a; border-radius:16px; padding:14px; margin:6px 0 14px; background:#fffbe9}
+.task-auto-h{display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px; color:var(--ink)}
+.task-auto-p{margin:6px 0 10px; font-size:13px; line-height:1.5; color:var(--ink-soft)}
+.task-auto-who{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; color:var(--ink-soft)}
+.task-auto-chip{display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:#fff; border:1.5px solid #efe2a8; font-size:13px; font-weight:600; color:var(--ink); cursor:pointer}
+.task-auto-row{display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px}
+.task-auto-row label{display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--ink-soft)}
+.task-auto-set{margin-top:12px}
+.task-auto-set summary{cursor:pointer; font-weight:700; font-size:13px; color:var(--ink-soft); display:flex; align-items:center; gap:6px}
+.task-auto-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin:10px 0}
+.task-auto-grid label{display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--ink-soft)}
+.task-auto-prow{display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; padding:8px 0; border-top:1px dashed #efe2a8; font-size:13px}
+.task-auto-prow label{display:inline-flex; align-items:center; gap:6px; font-weight:500}
+.task-auto-sub{font-size:12px; color:var(--ink-soft); margin-top:6px}
+.task-auto-res{margin-top:12px; padding-top:12px; border-top:1px dashed #e8d58a}
+.task-auto-ok{display:flex; gap:8px; align-items:flex-start; font-weight:700; font-size:13px; color:#2f7a3f}
+.task-auto-notes{margin:8px 0; padding-left:18px; font-size:13px; line-height:1.55; color:var(--ink)}
+.task-auto-notes .warn{color:#b3261e; font-weight:600}
+.task-auto-tbl th,.task-auto-tbl td{padding:7px 8px; font-size:12.5px}
+.task-auto-tbl td:first-child,.task-auto-tbl th:first-child{text-align:left}
 </style>
 
 </body>
