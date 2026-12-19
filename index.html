@@ -6196,8 +6196,10 @@ function pesanSelesaiPanelHtml(){
 
 /* ---- 2) Konfirmasi Booking / DP Diterima ---- */
 const PESAN_BOOKING_KEY='kaoneMotret_pesanBooking_v1';
-const PESAN_BOOKING_DEFAULT='Halo Kak {nama},\n\nTerima kasih sudah mempercayakan momen {acara} Kakak ({tanggal}) kepada Kaone Motret 🙏📸\n\nBooking Kakak sudah kami catat dengan rincian berikut:\n\nPaket : {paket}\n{deskripsiPaketLine}DP Diterima : {dp}\nSisa Pembayaran : {sisa}\n\nMohon disiapkan pelunasannya di hari H acara ya, Kak. Kalau ada perubahan jadwal atau detail acara, mohon kabari kami sesegera mungkin.\n\nSampai jumpa di hari bahagia Kakak! 🎉';
-let PESAN_BOOKING_TPL=(()=>{try{return localStorage.getItem(PESAN_BOOKING_KEY)||PESAN_BOOKING_DEFAULT;}catch(e){return PESAN_BOOKING_DEFAULT;}})();
+const PESAN_BOOKING_DEFAULT_LAMA='Halo Kak {nama},\n\nTerima kasih sudah mempercayakan momen {acara} Kakak ({tanggal}) kepada Kaone Motret 🙏📸\n\nBooking Kakak sudah kami catat dengan rincian berikut:\n\nPaket : {paket}\n{deskripsiPaketLine}DP Diterima : {dp}\nSisa Pembayaran : {sisa}\n\nKalau ada perubahan jadwal atau detail acara, mohon kabari kami sesegera mungkin.\n\nSampai jumpa di hari bahagia Kakak! 🎉';
+const PESAN_BOOKING_DEFAULT='Halo Kak {nama} 👋\n\nTerima kasih sudah mempercayakan momen {acara} Kakak kepada *Kaone Motret* 🙏📸\n\nBooking Kakak sudah kami catat. Berikut rinciannya:\n\n🗓 Tanggal : {tanggal}\n{jamLine}📍 Lokasi : {lokasi}\n🎬 Layanan : {layanan}\n📦 Paket : {paket}\n{deskripsiPaketLine}💳 DP Diterima : *{dp}*\n🧾 Sisa Pembayaran : *{sisa}*\n\nKalau ada perubahan jadwal, lokasi, atau detail acara, mohon kabari kami sesegera mungkin agar bisa kami sesuaikan.\n\nSampai jumpa di hari bahagia Kakak! 🎉';
+const bersihkanPesanBooking=t=>{ const x=String(t||'').replace('Mohon disiapkan pelunasannya di hari H acara ya, Kak. ',''); return x===PESAN_BOOKING_DEFAULT_LAMA ? PESAN_BOOKING_DEFAULT : x; };
+let PESAN_BOOKING_TPL=(()=>{try{return bersihkanPesanBooking(localStorage.getItem(PESAN_BOOKING_KEY))||PESAN_BOOKING_DEFAULT;}catch(e){return PESAN_BOOKING_DEFAULT;}})();
 function simpanPesanBooking(){
   if(!isAdmin()){ alert('Hanya Admin yang bisa mengubah pesan ini.'); return; }
   PESAN_BOOKING_TPL=(document.getElementById('pesanBookingTpl').value||'').trim()||PESAN_BOOKING_DEFAULT;
@@ -6210,15 +6212,18 @@ function bangunPesanBooking(j){
   const jenis=j.jenisAcara==='Lainnya' ? (j.jenisAcaraLain||'acara') : (j.jenisAcara||'acara');
   const sisa=Math.max(0,hitungSisaPembayaran(j));
   const deskripsi=deskripsiGabung(j);
-  const deskripsiPaketLine=deskripsi ? `Detail : ${deskripsi}\n` : '';
-  const map={nama:(j.namaKlien||'').trim(), mempelai:mempelaiTeks(j), acara:jenis, tanggal:fmtTglJob(j), paket:j.paket||'-', deskripsiPaket:deskripsi, deskripsiPaketLine, dp:fmtRp(j.dp), sisa:fmtRp(sisa), maps:mapsStudioLink()};
+  const deskripsiPaketLine=deskripsi ? `📝 Detail : ${deskripsi}\n` : '';
+  const lokasi=[desaDisplay(j),j.kecamatan,j.kabupaten].filter(Boolean).join(', ') || '-';
+  const jam=(j.jamAcara||'').trim();
+  const jamLine=jam ? `⏰ Jam : ${jam} WIB\n` : '';
+  const map={nama:(j.namaKlien||'').trim(), mempelai:mempelaiTeks(j), acara:jenis, tanggal:fmtTglJob(j), paket:j.paket||'-', deskripsiPaket:deskripsi, deskripsiPaketLine, lokasi, jam, jamLine, layanan:layananMediaLabel(j), dp:fmtRp(j.dp), sisa:fmtRp(sisa), maps:mapsStudioLink()};
   return kmTambahLink(j,renderWaTpl(PESAN_BOOKING_TPL,map));
 }
 function pesanBookingPanelHtml(){
   return `<div class="wa-tpl-panel" data-wa-tpl-panel="booking" style="display:none;">
     <p style="color:var(--ink-soft);font-size:13.5px;">Dipakai untuk mengabari klien setelah Booking &amp; DP diterima, kirim manual lewat tombol "Konfirmasi Booking/DP" di Detail Job. Isinya masih bisa diedit sebelum dikirim.</p>
-    <textarea id="pesanBookingTpl" rows="11" style="width:100%">${escapeHtml(PESAN_BOOKING_TPL)}</textarea>
-    <div class="field-hint" style="margin-top:8px;">Kode: {nama} {mempelai} {acara} {tanggal} {paket} {deskripsiPaketLine} {dp} {sisa} {maps}<details class="hint-more"><summary>Penjelasan kode</summary>{deskripsiPaketLine} otomatis kosong kalau Deskripsi Paket belum diisi. {mempelai} berisi Nama Kedua Mempelai (hanya untuk Wedding/Patuaekkon/Margondang, selain itu kosong), belum dipakai di pesan bawaan, silakan tambahkan sendiri kalau perlu.</details></div>
+    <textarea id="pesanBookingTpl" rows="15" style="width:100%">${escapeHtml(PESAN_BOOKING_TPL)}</textarea>
+    <div class="field-hint" style="margin-top:8px;">Kode: {nama} {mempelai} {acara} {tanggal} {jamLine} {lokasi} {layanan} {paket} {deskripsiPaketLine} {dp} {sisa} {maps}<details class="hint-more"><summary>Penjelasan kode</summary>{deskripsiPaketLine} otomatis kosong kalau Deskripsi Paket belum diisi. {jamLine} otomatis kosong kalau Jam Acara belum diisi. {layanan} berisi Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic. {mempelai} berisi Nama Kedua Mempelai (hanya untuk Wedding/Patuaekkon/Margondang, selain itu kosong), belum dipakai di pesan bawaan, silakan tambahkan sendiri kalau perlu.</details></div>
     <div class="form-actions" style="justify-content:flex-start;margin-top:12px;">
       <button type="button" class="btn btn-primary" onclick="simpanPesanBooking()">Simpan pesan</button>
       <button type="button" class="btn btn-outline" onclick="resetPesanBooking()">Kembalikan bawaan</button>
@@ -7032,7 +7037,7 @@ function applyAllData(data){
   if(data.hargaCetak && typeof data.hargaCetak==='object'){ HARGA_CETAK={...HARGA_CETAK_DEFAULT,...data.hargaCetak}; try{ localStorage.setItem(HARGA_CETAK_KEY,JSON.stringify(HARGA_CETAK)); }catch(e){} }
   if(data.ongkirAntar && typeof data.ongkirAntar==='object'){ ONGKIR_ANTAR={...ONGKIR_ANTAR_DEFAULT,...data.ongkirAntar}; try{ localStorage.setItem(ONGKIR_ANTAR_KEY,JSON.stringify(ONGKIR_ANTAR)); }catch(e){} }
   if(typeof data.pesanSelesai==='string' && data.pesanSelesai.trim()){ PESAN_SELESAI_TPL=normPesanSelesai(data.pesanSelesai); try{ localStorage.setItem(PESAN_SELESAI_KEY,PESAN_SELESAI_TPL); }catch(e){} }
-  if(typeof data.pesanBooking==='string' && data.pesanBooking.trim()){ PESAN_BOOKING_TPL=data.pesanBooking; try{ localStorage.setItem(PESAN_BOOKING_KEY,PESAN_BOOKING_TPL); }catch(e){} }
+  if(typeof data.pesanBooking==='string' && data.pesanBooking.trim()){ PESAN_BOOKING_TPL=bersihkanPesanBooking(data.pesanBooking); try{ localStorage.setItem(PESAN_BOOKING_KEY,PESAN_BOOKING_TPL); }catch(e){} }
   if(typeof data.pesanH1==='string' && data.pesanH1.trim()){ PESAN_H1_TPL=data.pesanH1; try{ localStorage.setItem(PESAN_H1_KEY,PESAN_H1_TPL); }catch(e){} }
   if(typeof data.pesanLunas==='string' && data.pesanLunas.trim()){ PESAN_LUNAS_TPL=data.pesanLunas; try{ localStorage.setItem(PESAN_LUNAS_KEY,PESAN_LUNAS_TPL); }catch(e){} }
   if(typeof data.pesanTerima==='string' && data.pesanTerima.trim()){ PESAN_TERIMA_TPL=data.pesanTerima; try{ localStorage.setItem(PESAN_TERIMA_KEY,PESAN_TERIMA_TPL); }catch(e){} }
@@ -12918,6 +12923,12 @@ const CPB_FORMAT_KEY = 'kaoneMotret_formatSalinBulan_v1';
 const CPB_FORMAT_DEFAULT = {
   pembuka: '📸 *KAONE MOTRET*',
   bulan: '_Daftar Job · {bulan}_\n━━━━━━━━━━━━━━━\n\n{items}\n\n━━━━━━━━━━━━━━━\nTotal *{total} job*',
+  item: '*{no}.* 🗓 *{tglLengkap}* · {hari}\n🎬 {acara} · {layanan}\n📍 {desa}{timBaris}',
+};
+// Bawaan sebelum ada {layanan}: kalau masih persis ini, otomatis diganti ke bawaan baru.
+const CPB_FORMAT_DEFAULT_LAMA2 = {
+  pembuka: '📸 *KAONE MOTRET*',
+  bulan: '_Daftar Job · {bulan}_\n━━━━━━━━━━━━━━━\n\n{items}\n\n━━━━━━━━━━━━━━━\nTotal *{total} job*',
   item: '*{no}.* 🗓 *{tglLengkap}* · {hari}\n🎬 {acara}\n📍 {desa}{timBaris}',
 };
 // Format bawaan versi lama: kalau yang tersimpan (di perangkat/cloud) masih persis ini, otomatis
@@ -12928,8 +12939,9 @@ const CPB_FORMAT_DEFAULT_LAMA = {
   item: '{no}. Tgl {tanggal} ({hari}) - {desa}\n    Acara : {acara}{timLine}',
 };
 function normCpbFormat(obj){
-  const r = normCpbFormatRaw(obj), L = CPB_FORMAT_DEFAULT_LAMA;
-  return (r.pembuka===L.pembuka && r.bulan===L.bulan && r.item===L.item) ? {...CPB_FORMAT_DEFAULT} : r;
+  const r = normCpbFormatRaw(obj);
+  const sama = L => r.pembuka===L.pembuka && r.bulan===L.bulan && r.item===L.item;
+  return (sama(CPB_FORMAT_DEFAULT_LAMA) || sama(CPB_FORMAT_DEFAULT_LAMA2)) ? {...CPB_FORMAT_DEFAULT} : r;
 }
 function normCpbFormatRaw(obj){
   const o = obj && typeof obj==='object' ? obj : {};
@@ -12982,7 +12994,8 @@ function buildMonthlyCopyText(selectedKeys){
       const timLine = tim ? `\n    Tim   : ${tim}` : '';
       const noUrut = getJobNo(j.id);
       const timBaris = tim ? `\n👥 ${tim}` : '';
-      const itemMap = {no:noUrut, tanggal:tglLabel, tglLengkap, hari:namaHari, desa, acara:jenis, tim, timLine, timBaris};
+      const layanan = layananMediaLabel(j); // Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic
+      const itemMap = {no:noUrut, tanggal:tglLabel, tglLengkap, hari:namaHari, desa, acara:jenis, layanan, tim, timLine, timBaris};
       return fmt.item.replace(/\{(\w+)\}/g,(m,k)=>k in itemMap?itemMap[k]:m);
     });
 
@@ -13086,7 +13099,7 @@ function openCopyPerBulanModal(){
 
       <label style="font-size:12.5px;font-weight:600;margin-top:10px;display:block;">Format per Job</label>
       <textarea id="cpbFmtItem" rows="3" style="width:100%;font-size:12.5px;font-family:monospace;margin-top:4px;">${escapeHtml(CPB_FORMAT.item)}</textarea>
-      <div class="field-hint" style="margin-top:4px;">Kode: {no} {tanggal} {tglLengkap} {hari} {desa} {acara} {tim} {timLine} {timBaris}. {tglLengkap} = tanggal + nama bulan (mis. 10–11 Okt). {timLine} dan {timBaris} otomatis kosong kalau Tim/Freelancer belum diisi.</div>
+      <div class="field-hint" style="margin-top:4px;">Kode: {no} {tanggal} {tglLengkap} {hari} {desa} {acara} {layanan} {tim} {timLine} {timBaris}. {tglLengkap} = tanggal + nama bulan (mis. 10–11 Okt). {layanan} = Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic. {timLine} dan {timBaris} otomatis kosong kalau Tim/Freelancer belum diisi.</div>
 
       <div class="form-actions" style="justify-content:flex-start;margin-top:10px;">
         <button type="button" class="btn btn-primary" id="cpbFmtSave">Simpan Format</button>
@@ -20843,12 +20856,30 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.36.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.37.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.37.0',
+    tanggal: '19 Desember 2026',
+    items: [
+      { kategori: 'Peningkatan', teks: 'Pesan Konfirmasi Booking dirapikan: rincian kini memuat tanggal, jam (jika diisi), lokasi, layanan, paket, DP, dan sisa pembayaran dengan ikon yang mudah dibaca. Kalimat permintaan menyiapkan pelunasan dihapus. Bawaan lama diperbarui otomatis, dan kode baru {lokasi}, {layanan}, dan {jamLine} bisa dipakai di format buatan sendiri.' },
+      { kategori: 'Peningkatan', teks: 'Teks Salin Daftar Job per Bulan kini mencantumkan jenis layanan di samping jenis acara, misalnya "Wedding · Foto + Video" atau "Wedding · Foto + Cinematic". Format bawaan diperbarui otomatis. Kalau Anda sudah mengubah format sendiri, tambahkan kode {layanan} lewat Ubah Format Pesan.' },
+    ]
+  },
+  {
+    version: '1.36.1',
+    tanggal: '18 Desember 2026',
+    items: [
+      { kategori: 'Perbaikan', teks: 'Daftar Job di tablet dan layar sedang dirapikan. Kolom Bayar tidak lagi tertutup tombol aksi, karena setiap job kini tampil sebagai kartu dengan status Edit, Cetak, Pengiriman, dan Bayar yang berlabel jelas.' },
+      { kategori: 'Perbaikan', teks: 'Kartu job di HP kini menampilkan status (mis. Edit belum) secara utuh dan tidak terpotong. Nominal Bersih dipindah ke baris sendiri, dan penanda Menunggu biodata tidak lagi hilang saat nama klien panjang.' },
+      { kategori: 'Perbaikan', teks: 'Tabel Klien Teratas di HP tidak lagi terpotong di sisi kanan. Nama klien rata kiri dan boleh dua baris, dengan tanggal terakhir tampil di bawah nama.' },
+      { kategori: 'Peningkatan', teks: 'Batang pada grafik Tren Bulanan lebih tebal dan jelas saat data baru satu atau dua bulan.' },
+    ]
+  },
   {
     version: '1.36.0',
     tanggal: '17 November 2026',
