@@ -13253,7 +13253,7 @@ function djRenderDesktop(wrap, list, filterSig){
       <th class="admin-only">Bayar &amp; Bersih</th><th class="tim-only">Sisa</th><th class="dj-act">Aksi</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
   if(more) body += `<button type="button" class="kmr-more dj-more" data-km-more>Tampilkan lebih banyak <span>(${more} lagi)</span></button>`;
-  wrap.innerHTML = `<div class="dj-bar"><div class="dj-chips" role="group" aria-label="Filter cepat">${chips}</div><div class="dj-count">Menampilkan ${rendered} dari ${items.length} job</div></div>${body}`;
+  wrap.innerHTML = `<div class="dj-bar"><div class="dj-chips" role="group" aria-label="Filter cepat">${chips}</div><div class="dj-count">Menampilkan ${rendered} dari ${items.length} job${(()=>{ const h=items.filter(j=>kmColl.has((j.tanggalAcara||'').slice(0,7))).length; return h?` (${h} ada di bulan yang diciutkan)`:''; })()}</div></div>${body}`;
   djBindStatusSelects(wrap);
 }
 function renderDaftarTable(){
@@ -21531,12 +21531,19 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.40.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.40.1'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.40.1',
+    tanggal: '20 Desember 2026',
+    items: [
+      { kategori: 'Perbaikan', teks: 'Daftar Job di tablet dirapikan: judul bulan kini selebar daftar (sebelumnya hanya separuh), jarak antar baris lebih padat, dan keterangan jumlah job menjelaskan bila ada bulan yang sedang diciutkan.' },
+    ]
+  },
   {
     version: '1.40.0',
     tanggal: '19 Desember 2026',
@@ -29270,6 +29277,20 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 }
 </style>
 
+<style id="kmPolish4">
+/* Perapian Daftar Job di tablet: judul bulan selebar daftar, baris lebih padat */
+@media(min-width:821px) and (max-width:1399px){
+  .card-wide table.jobtable.dj tr.dj-mon{display:block; width:100%}
+  .card-wide table.jobtable.dj tr.dj-mon td{display:block; width:100%; padding:0; border-bottom:1px solid var(--line,#efe2a8)}
+  .card-wide table.jobtable.dj tr.dj-row{padding:12px 16px; row-gap:8px; column-gap:16px}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(n+4):nth-child(-n+8){padding-top:9px}
+  .card-wide table.jobtable.dj tr.dj-row td:nth-child(n+4):nth-child(-n+8)::before{margin-bottom:4px}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-acara .dj-t2{margin-top:4px}
+  .card-wide table.jobtable.dj tr.dj-row td.dj-act{padding-left:4px}
+  .card-wide table.jobtable.dj tr.dj-row{grid-template-columns:142px minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr) auto}
+  .card-wide table.jobtable.dj tr.dj-row .dj-bersih{white-space:nowrap}
+}
+</style>
 <style id="kmRotasi">
 /* Panel Bagi Otomatis (Adil) di form Bagi Tugas */
 .task-auto-box{border:1.5px dashed #e8d58a; border-radius:16px; padding:14px; margin:6px 0 14px; background:#fffbe9}
