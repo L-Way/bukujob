@@ -21531,12 +21531,19 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.40.1'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.40.2'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.40.2',
+    tanggal: '21 Desember 2026',
+    items: [
+      { kategori: 'Perbaikan', teks: 'Kartu job di HP tidak lagi berkedip kuning saat pil status (mis. Edit belum) diketuk, dan panel status kini terbuka dengan transisi halus.' },
+    ]
+  },
   {
     version: '1.40.1',
     tanggal: '20 Desember 2026',
@@ -29278,6 +29285,14 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 </style>
 
 <style id="kmPolish4">
+/* Kartu job di HP: tidak ada kedipan warna saat chip status diketuk, panel membuka dengan halus */
+@media(max-width:640px){
+  .kmr:active{background:#fff}
+  .kmr .km-chip{transition:transform .12s ease, background-color .12s ease}
+  .kmr .km-chip:active{transform:scale(.97)}
+  .kmr.km-open .kmr-panel{animation:kmrPanelIn .2s ease-out both}
+}
+@keyframes kmrPanelIn{from{opacity:0; transform:translateY(-4px)} to{opacity:1; transform:none}}
 /* Perapian Daftar Job di tablet: judul bulan selebar daftar, baris lebih padat */
 @media(min-width:821px) and (max-width:1399px){
   .card-wide table.jobtable.dj tr.dj-mon{display:block; width:100%}
