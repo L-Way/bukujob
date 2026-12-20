@@ -10212,6 +10212,117 @@ function nvTeks(st){
   if(tipe==='new name'||tipe==='continue') return 'Lanjut lurus'+nm;
   return 'Lanjutkan'+nm;
 }
+/* ---- Siapkan Offline: simpan peta sepanjang rute ke penyimpanan HP (Cache API) ----
+   Gambar peta diambil sekali saat ada internet, lalu dibaca dari penyimpanan saat tanpa sinyal.
+   Hanya jalur sempit di sekitar rute job ini yang disimpan, bukan seluruh wilayah. */
+const NV_TILE_CACHE='kaone-peta-v1';
+const NV_OFF_KEY='kaoneMotret_navOffline_v1';
+const NV_TILE_URL='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const NV_LEAFLET_JS='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+function nvOffMeta(){ try{ return JSON.parse(localStorage.getItem(NV_OFF_KEY)||'{}'); }catch(e){ return {}; } }
+function nvOffSimpanMeta(m){ try{ localStorage.setItem(NV_OFF_KEY,JSON.stringify(m)); }catch(e){} }
+function nvMB(b){ return (b/1048576).toFixed(1).replace('.',',')+' MB'; }
+function nvTileUrl(z,x,y){ return NV_TILE_URL.replace('{z}',z).replace('{x}',x).replace('{y}',y); }
+function nvDaftarTile(rute,tujuan){
+  const lon2x=(lng,z)=>Math.floor((lng+180)/360*Math.pow(2,z));
+  const lat2y=(lat,z)=>{ const r=lat*Math.PI/180; return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z)); };
+  const set=new Set();
+  const tambah=(p,z,buf)=>{ const cx=lon2x(p.lng,z), cy=lat2y(p.lat,z), n=Math.pow(2,z);
+    for(let dx=-buf;dx<=buf;dx++) for(let dy=-buf;dy<=buf;dy++){ const x=cx+dx, y=cy+dy; if(x>=0&&y>=0&&x<n&&y<n) set.add(z+'/'+x+'/'+y); } };
+  const susun=zmax=>{ set.clear();
+    for(let z=12;z<=zmax;z++) rute.pts.forEach(p=>tambah(p,z,1));
+    tambah(tujuan,17,2); tambah(tujuan,18,2); };
+  let zmax=17; susun(zmax);
+  while(set.size>1600 && zmax>14){ zmax--; susun(zmax); }
+  return {urls:[...set].map(k=>{ const a=k.split('/'); return nvTileUrl(a[0],a[1],a[2]); }), zmax};
+}
+function nvOffStatus(){
+  const m=nvOffMeta()[NV.job.id], el=nvEl('nvOffInfo'); if(!el) return;
+  if(NV.unduh) return;
+  if(!('caches' in window)){ el.textContent='Browser ini belum mendukung peta offline.'; const b=nvEl('nvBtnOff'); if(b) b.style.display='none'; return; }
+  if(m) el.innerHTML=`<b>Offline siap</b>: ${m.tile} gambar peta, ${nvMB(m.bytes)}, disiapkan ${new Date(m.t).toLocaleDateString('id-ID',{day:'numeric',month:'short'})} <a href="#" onclick="nvHapusOffline();return false;">Hapus</a>`;
+  else el.textContent='Belum ada peta offline untuk job ini.';
+  const b=nvEl('nvBtnOff'); if(b) b.textContent=m?'Perbarui Offline':'Siapkan Offline';
+}
+async function nvHapusOffline(){
+  if(!confirm('Hapus semua peta offline yang tersimpan di HP ini?')) return;
+  try{ await caches.delete(NV_TILE_CACHE); }catch(e){}
+  nvOffSimpanMeta({}); if(NV) nvOffStatus(); toast('Peta offline dihapus');
+}
+function nvTombolOffline(){ if(!NV) return; if(NV.unduh){ NV.batal=true; return; } nvSiapkanOffline(); }
+async function nvSiapkanOffline(){
+  if(!NV||NV.unduh) return;
+  if(!('caches' in window)){ toast('Browser ini belum mendukung peta offline.'); return; }
+  if(navigator.onLine===false){ toast('Perlu internet untuk menyiapkan peta offline.'); return; }
+  const info=nvEl('nvOffInfo'), btn=nvEl('nvBtnOff'), jobId=NV.job.id;
+  NV.unduh=true; NV.batal=false; if(btn) btn.textContent='Batal';
+  try{
+    if(info) info.textContent='Menyiapkan rute...';
+    if(!NV.rute){
+      NV.rute=await nvAmbilRute(NV.pos||ORIGIN_COORD,NV.tujuan); NV.idx=0; nvSimpanCacheRute(jobId,NV.rute); nvGambarRute();
+    }
+    const plan=nvDaftarTile(NV.rute,NV.tujuan), urls=plan.urls, total=urls.length;
+    const cache=await caches.open(NV_TILE_CACHE);
+    // pustaka peta ikut disimpan supaya peta bisa dibuka tanpa internet
+    try{ if(!(await cache.match(NV_LEAFLET_JS))) await cache.add(NV_LEAFLET_JS); if(!(await cache.match(NV_PUSTAKA_CSS))) await cache.add(NV_PUSTAKA_CSS); }catch(e){}
+    let selesai=0, gagal=0, bytes=0, i=0;
+    const kerja=async()=>{
+      while(NV && NV.job.id===jobId && !NV.batal && i<urls.length){
+        const u=urls[i++];
+        try{
+          const ada=await cache.match(u);
+          if(ada){ bytes+=Number(ada.headers.get('content-length'))||15000; }
+          else{ const r=await fetch(u); if(!r.ok) throw new Error('http'); const b=await r.clone().blob(); bytes+=b.size; await cache.put(u,r); await new Promise(s=>setTimeout(s,40)); }
+        }catch(e){ gagal++; }
+        selesai++;
+        const inf=nvEl('nvOffInfo'); if(inf&&NV&&NV.unduh) inf.textContent=`Mengunduh peta ${selesai}/${total} (${Math.round(selesai/total*100)}%)`;
+      }
+    };
+    await Promise.all([kerja(),kerja(),kerja()]);
+    if(!NV||NV.job.id!==jobId) return;
+    if(NV.batal){ NV.unduh=false; nvOffStatus(); toast('Unduhan dibatalkan. Yang sudah terunduh tetap tersimpan.'); return; }
+    const meta=nvOffMeta(); meta[jobId]={t:Date.now(),tile:total-gagal,bytes,gagal,zmax:plan.zmax}; nvOffSimpanMeta(meta);
+    NV.unduh=false; nvOffStatus();
+    toast(gagal?`${gagal} gambar peta gagal diunduh. Tekan Perbarui Offline untuk mengulang.`:'Peta offline siap dipakai.');
+  }catch(e){
+    if(NV){ NV.unduh=false; nvOffStatus(); }
+    toast('Gagal menyiapkan offline. Coba lagi saat internet stabil.');
+  }
+}
+/* Lapisan peta yang membaca gambar dari penyimpanan lebih dulu, baru dari internet */
+async function nvTileAmbil(url){
+  try{ const c=await caches.open(NV_TILE_CACHE), m=await c.match(url); if(m) return await m.blob(); }catch(e){}
+  const r=await fetch(url); if(!r.ok) throw new Error('http');
+  return await r.blob();
+}
+function nvLapisanPeta(){
+  const opsi={maxZoom:19,attribution:'&copy; OpenStreetMap'};
+  try{
+    const T=L.TileLayer.extend({
+      createTile(coords,done){
+        const img=document.createElement('img'); img.alt=''; img.setAttribute('role','presentation');
+        nvTileAmbil(this.getTileUrl(coords)).then(b=>{
+          const u=URL.createObjectURL(b);
+          img.onload=()=>{ URL.revokeObjectURL(u); done(null,img); };
+          img.onerror=()=>{ URL.revokeObjectURL(u); done(new Error('tile'),img); };
+          img.src=u;
+        }).catch(e=>done(e,img));
+        return img;
+      }
+    });
+    return new T(NV_TILE_URL,opsi);
+  }catch(e){ return L.tileLayer(NV_TILE_URL,opsi); }
+}
+async function nvLeafletDariCache(){
+  try{
+    const c=await caches.open(NV_TILE_CACHE), js=await c.match(NV_LEAFLET_JS); if(!js) return false;
+    const css=await c.match(NV_PUSTAKA_CSS);
+    if(css && !document.getElementById('nvCssLokal')){ const st=document.createElement('style'); st.id='nvCssLokal'; st.textContent=await css.text(); document.head.appendChild(st); }
+    const sc=document.createElement('script'); sc.textContent=await js.text(); document.head.appendChild(sc);
+    return typeof L!=='undefined' && !!L.map;
+  }catch(e){ return false; }
+}
+
 /* ---- Rute ---- */
 function nvBangunRute(rt){
   const raw=rt.geometry.coordinates.map(c=>({lat:c[1],lng:c[0]}));
@@ -10275,7 +10386,7 @@ function nvPetaMuat(){
   if(typeof L==='undefined'||!L.map||NV.map) return;
   try{
     NV.map=L.map('nvMap',{zoomControl:false,attributionControl:true}).setView([NV.tujuan.lat,NV.tujuan.lng],15);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(NV.map);
+    nvLapisanPeta().addTo(NV.map);
     L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'📍',iconSize:[30,30],iconAnchor:[15,28]})}).addTo(NV.map);
     NV.map.on('dragstart',()=>{ NV.ikuti=false; });
     nvGambarRute();
@@ -10367,6 +10478,7 @@ function nvMulai(){
   try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.lang='id-ID'; speechSynthesis.speak(u); } }catch(e){}
   nvBicara('Perjalanan dimulai. Hati-hati di jalan.');
   NV.drafTimer=setInterval(nvDraft,10000);
+  const ob=nvEl('nvOffBox'); if(ob) ob.style.display='none';
   nvSet('nvBtnMulai','Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
   nvTampil();
 }
@@ -10447,6 +10559,7 @@ async function nvBuka(jobId){
       <div class="nv-speed"><b id="nvKec">0</b><span>km/j</span></div>
       <div class="nv-stats"><div><span>Sisa</span><b id="nvSisa">-</b></div><div><span>Tiba sekitar</span><b id="nvEta">-</b></div><div><span>Durasi</span><b id="nvDur">0 mnt</b></div></div>
       ${riwayat?`<div class="nv-last">Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</div>`:''}
+      <div class="nv-off" id="nvOffBox"><div id="nvOffInfo"></div><button type="button" class="btn btn-outline" id="nvBtnOff" onclick="nvTombolOffline()">Siapkan Offline</button></div>
       <div class="nv-btns">
         <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">Mulai</button>
         <button type="button" class="btn btn-outline" id="nvBtnSuara" onclick="nvSuaraToggle()">Suara: Nyala</button>
@@ -10457,7 +10570,7 @@ async function nvBuka(jobId){
     <div class="nv-sum" id="nvSum" style="display:none"></div>`;
   document.body.appendChild(ov); document.body.classList.add('nv-open');
   document.addEventListener('visibilitychange',nvVisibel);
-  nvLayarNyala();
+  nvLayarNyala(); nvOffStatus();
   // GPS langsung dinyalakan supaya posisi terlihat sebelum Mulai
   NV.watch=navigator.geolocation.watchPosition(nvPosisi,err=>{
     nvSet('nvGps',err&&err.code===1?'Izin lokasi ditolak':'GPS belum dapat sinyal');
@@ -10465,7 +10578,8 @@ async function nvBuka(jobId){
   // Peta
   try{
     if(!document.getElementById('nvCss')){ const l=document.createElement('link'); l.id='nvCss'; l.rel='stylesheet'; l.href=NV_PUSTAKA_CSS; document.head.appendChild(l); }
-    await libMuat('leaflet'); if(NV){ const mp=nvEl('nvMap'); if(mp) mp.innerHTML=''; nvPetaMuat(); setTimeout(()=>NV&&NV.map&&NV.map.invalidateSize(),250); nvMarkerPos(); }
+    try{ await libMuat('leaflet'); }catch(e1){ if(!(await nvLeafletDariCache())) throw e1; }
+    if(NV){ const mp=nvEl('nvMap'); if(mp) mp.innerHTML=''; nvPetaMuat(); setTimeout(()=>NV&&NV.map&&NV.map.invalidateSize(),250); nvMarkerPos(); }
   }catch(e){ const mp=nvEl('nvMap'); if(mp) mp.innerHTML='<div class="nv-nomap">Peta tidak bisa dimuat (periksa internet). Kecepatan, jarak, dan rute tetap dihitung dari GPS.</div>'; }
   // Rute: dari posisi sekarang (atau titik studio bila GPS belum ada)
   const dari=await new Promise(res=>{ if(NV&&NV.pos) return res(NV.pos); let n=0; const iv=setInterval(()=>{ n++; if(!NV){clearInterval(iv);return res(null);} if(NV.pos||n>=10){ clearInterval(iv); res(NV.pos||ORIGIN_COORD); } },500); });
@@ -21417,12 +21531,19 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.39.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.40.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.40.0',
+    tanggal: '19 Desember 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Navigasi Motor kini bisa disiapkan offline. Tekan Siapkan Offline di layar navigasi saat ada internet (sehari sebelum acara) untuk menyimpan rute dan gambar peta di sepanjang jalur ke lokasi acara, sehingga peta dan rute tetap tampil di tempat tanpa sinyal.' },
+    ]
+  },
   {
     version: '1.39.0',
     tanggal: '19 Desember 2026',
@@ -29196,6 +29317,10 @@ body.nv-open{overflow:hidden}
 .nv-stats span{display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6b5710}
 .nv-stats b{font-size:17px}
 .nv-last{text-align:center; font-size:12px; color:#6b5710; margin-bottom:8px}
+.nv-off{display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:8px 10px; background:#fffbe9; border:1.5px dashed #e8d58a; border-radius:12px; font-size:12px; line-height:1.4; color:#6b5710}
+.nv-off #nvOffInfo{flex:1}
+.nv-off a{color:#b3261e; font-weight:700; margin-left:6px}
+.nv-off .btn{white-space:nowrap; padding:8px 12px; font-size:13px}
 .nv-btns{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 .nv-btns .nv-main{grid-column:1 / -1; font-size:18px; padding:14px}
 .nv-btns .nv-main.stop{background:#b3261e; color:#fff; border-color:#8c1d18}
