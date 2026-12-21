@@ -10242,9 +10242,9 @@ function nvOffStatus(){
   const m=nvOffMeta()[NV.job.id], el=nvEl('nvOffInfo'); if(!el) return;
   if(NV.unduh) return;
   if(!('caches' in window)){ el.textContent='Browser ini belum mendukung peta offline.'; const b=nvEl('nvBtnOff'); if(b) b.style.display='none'; return; }
-  if(m) el.innerHTML=`<b>Offline siap</b>: ${m.tile} gambar peta, ${nvMB(m.bytes)}, disiapkan ${new Date(m.t).toLocaleDateString('id-ID',{day:'numeric',month:'short'})} <a href="#" onclick="nvHapusOffline();return false;">Hapus</a>`;
-  else el.textContent='Belum ada peta offline untuk job ini.';
-  const b=nvEl('nvBtnOff'); if(b) b.textContent=m?'Perbarui Offline':'Siapkan Offline';
+  if(m) el.innerHTML=`<span class="nv-off-ic">${nvI(NV_P.cloudOk)}</span><div class="nv-off-tx"><b>Offline siap</b><small>${m.tile} gambar · ${nvMB(m.bytes)} · ${new Date(m.t).toLocaleDateString('id-ID',{day:'numeric',month:'short'})}</small></div><a href="#" onclick="nvHapusOffline();return false;">Hapus</a>`;
+  else el.innerHTML=`<span class="nv-off-ic warn">${nvI(NV_P.cloud)}</span><div class="nv-off-tx"><b>Belum ada peta offline</b><small>Simpan agar peta tetap tampil tanpa sinyal</small></div>`;
+  const b=nvEl('nvBtnOff'); if(b) b.textContent=m?'Perbarui':'Siapkan';
 }
 async function nvHapusOffline(){
   if(!confirm('Hapus semua peta offline yang tersimpan di HP ini?')) return;
@@ -10259,7 +10259,7 @@ async function nvSiapkanOffline(){
   const info=nvEl('nvOffInfo'), btn=nvEl('nvBtnOff'), jobId=NV.job.id;
   NV.unduh=true; NV.batal=false; if(btn) btn.textContent='Batal';
   try{
-    if(info) info.textContent='Menyiapkan rute...';
+    if(info) info.innerHTML='<div class="nv-off-tx"><b>Menyiapkan rute...</b><small>Mohon tunggu sebentar</small></div>';
     if(!NV.rute){
       NV.rute=await nvAmbilRute(NV.pos||ORIGIN_COORD,NV.tujuan); NV.idx=0; nvSimpanCacheRute(jobId,NV.rute); nvGambarRute();
     }
@@ -10277,7 +10277,7 @@ async function nvSiapkanOffline(){
           else{ const r=await fetch(u); if(!r.ok) throw new Error('http'); const b=await r.clone().blob(); bytes+=b.size; await cache.put(u,r); await new Promise(s=>setTimeout(s,40)); }
         }catch(e){ gagal++; }
         selesai++;
-        const inf=nvEl('nvOffInfo'); if(inf&&NV&&NV.unduh) inf.textContent=`Mengunduh peta ${selesai}/${total} (${Math.round(selesai/total*100)}%)`;
+        const inf=nvEl('nvOffInfo'); if(inf&&NV&&NV.unduh){ const pr=Math.round(selesai/total*100); inf.innerHTML=`<span class="nv-off-ic warn">${nvI(NV_P.cloud)}</span><div class="nv-off-tx"><b>Mengunduh peta ${pr}%</b><small>${selesai} dari ${total} gambar</small><i class="nv-bar"><u style="width:${pr}%"></u></i></div>`; }
       }
     };
     await Promise.all([kerja(),kerja(),kerja()]);
@@ -10285,7 +10285,7 @@ async function nvSiapkanOffline(){
     if(NV.batal){ NV.unduh=false; nvOffStatus(); toast('Unduhan dibatalkan. Yang sudah terunduh tetap tersimpan.'); return; }
     const meta=nvOffMeta(); meta[jobId]={t:Date.now(),tile:total-gagal,bytes,gagal,zmax:plan.zmax}; nvOffSimpanMeta(meta);
     NV.unduh=false; nvOffStatus();
-    toast(gagal?`${gagal} gambar peta gagal diunduh. Tekan Perbarui Offline untuk mengulang.`:'Peta offline siap dipakai.');
+    toast(gagal?`${gagal} gambar peta gagal diunduh. Tekan Perbarui untuk mengulang.`:'Peta offline siap dipakai.');
   }catch(e){
     if(NV){ NV.unduh=false; nvOffStatus(); }
     toast('Gagal menyiapkan offline. Coba lagi saat internet stabil.');
@@ -10384,34 +10384,104 @@ async function nvLayarNyala(){
 }
 function nvEl(id){ return document.getElementById(id); }
 function nvSet(id,html){ const e=nvEl(id); if(e) e.innerHTML=html; }
+/* ---- Ikon (SVG kecil, warna mengikuti teks) ---- */
+const NV_P={
+  lurus:'<path d="M12 20V5M6 11l6-6 6 6"/>',
+  kiri:'<path d="M17 20v-8a4 4 0 0 0-4-4H6M10 4L5 8l5 4"/>',
+  kanan:'<path d="M7 20v-8a4 4 0 0 1 4-4h7M14 4l5 4-5 4"/>',
+  uturn:'<path d="M8 20V10a4 4 0 0 1 8 0v3M12.5 10L16 14l3.5-4"/>',
+  bundaran:'<circle cx="12" cy="15" r="4"/><path d="M12 11V3M9 6l3-3 3 3"/>',
+  flag:'<path d="M6 21V4M6 5h11l-2 4 2 4H6"/>',
+  start:'<path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/>',
+  gps:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/>',
+  fokus:'<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/>',
+  suaraOn:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
+  suaraOff:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  minus:'<path d="M5 12h14"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  pin:'<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  rute:'<path d="M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/><path d="M7 17h6a3.5 3.5 0 0 0 0-7h-2a3.5 3.5 0 0 1 0-7h6"/>',
+  jam:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/>',
+  play:'<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/>',
+  cloud:'<path d="M7 18a5 5 0 0 1-.5-9.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>',
+  cloudOk:'<path d="M7 18a5 5 0 0 1-.5-9.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z"/><path d="M9 13.5l2 2 4-4"/>'
+};
+function nvI(p,cls,attr){ return '<svg class="nv-svg'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(attr?' '+attr:'')+'>'+p+'</svg>'; }
+/* Ikon belokan dibaca dari teks instruksi (jadi rute lama yang tersimpan pun tetap dapat ikon) */
+function nvIkon(t){
+  t=String(t||'').toLowerCase();
+  if(/tiba di tujuan/.test(t)) return 'flag';
+  if(/^mulai/.test(t)) return 'start';
+  if(/putar balik/.test(t)) return 'uturn';
+  if(/bundaran/.test(t)) return 'round';
+  const kiri=/kiri/.test(t), kanan=/kanan/.test(t);
+  if(kiri||kanan){ const sd=kiri?'l':'r'; if(/serong/.test(t)) return 's'+sd; if(/tajam/.test(t)) return 't'+sd; return sd; }
+  return 'lurus';
+}
+function nvSvgIkon(k){
+  const rot={sl:-45,sr:45,tl:-135,tr:135}[k];
+  const p={l:NV_P.kiri,r:NV_P.kanan,uturn:NV_P.uturn,round:NV_P.bundaran,flag:NV_P.flag,start:NV_P.start,wait:NV_P.gps}[k]||NV_P.lurus;
+  return nvI(p,'',rot?('style="transform:rotate('+rot+'deg)"'):'');
+}
+function nvInsHtml(teks,jarak,lalu){
+  return '<div class="nv-ic">'+nvSvgIkon(nvIkon(teks))+'</div><div class="nv-it"><b>'+escapeHtml(jarak)+'</b><span>'+escapeHtml(teks)+'</span>'+(lalu?('<em>Lalu: '+escapeHtml(lalu)+'</em>'):'')+'</div>';
+}
+function nvInsInfo(ikon,judul,teks){
+  return '<div class="nv-ic'+(ikon==='wait'?' wait':'')+'">'+nvSvgIkon(ikon)+'</div><div class="nv-it"><b>'+escapeHtml(judul)+'</b><span>'+escapeHtml(teks)+'</span></div>';
+}
+function nvFabUpdate(){
+  const b=nvEl('nvBtnPusat'); if(b&&NV) b.classList.toggle('on',!!NV.ikuti);
+}
+function nvZoom(d){
+  if(!NV||!NV.map) return;
+  if(d<0) NV.ikuti=false;
+  NV.map.setZoom(NV.map.getZoom()+d); nvFabUpdate();
+}
+function nvGarisLalu(){
+  if(!NV||!NV.map||!NV.rute||!NV.lalu) return;
+  if(!NV.aktif||!NV.pos||(NV.jarakRute||0)>60){ NV.lalu.setLatLngs([]); return; }
+  const ll=NV.rute.pts.slice(0,NV.idx+1).map(p=>[p.lat,p.lng]); ll.push([NV.pos.lat,NV.pos.lng]);
+  NV.lalu.setLatLngs(ll);
+}
 function nvPetaMuat(){
   if(typeof L==='undefined'||!L.map||NV.map) return;
   try{
-    NV.map=L.map('nvMap',{zoomControl:false,attributionControl:true}).setView([NV.tujuan.lat,NV.tujuan.lng],15);
+    NV.map=L.map('nvMap',{zoomControl:false,attributionControl:false}).setView([NV.tujuan.lat,NV.tujuan.lng],15);
+    L.control.attribution({prefix:false,position:'bottomleft'}).addAttribution('&copy; OpenStreetMap').addTo(NV.map);
     nvLapisanPeta().addTo(NV.map);
-    L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'📍',iconSize:[30,30],iconAnchor:[15,28]})}).addTo(NV.map);
-    NV.map.on('dragstart',()=>{ NV.ikuti=false; });
+    L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'<svg viewBox="0 0 32 40" width="32" height="40" aria-hidden="true"><path d="M16 39C16 39 3 24 3 15a13 13 0 0 1 26 0c0 9-13 24-13 24z" fill="#2a1d04"/><circle cx="16" cy="15" r="6.5" fill="#ffc300"/></svg>',iconSize:[32,40],iconAnchor:[16,38]})}).addTo(NV.map);
+    NV.map.on('dragstart',()=>{ NV.ikuti=false; nvFabUpdate(); });
     nvGambarRute();
   }catch(e){ NV.map=null; }
 }
 function nvGambarRute(){
   if(!NV.map||!NV.rute) return;
   if(NV.garis) NV.garis.forEach(g=>NV.map.removeLayer(g));
-  const ll=NV.rute.pts.map(p=>[p.lat,p.lng]);
-  NV.garis=[L.polyline(ll,{color:'#fff',weight:10,opacity:.9}).addTo(NV.map), L.polyline(ll,{color:'#2563eb',weight:6,opacity:.95}).addTo(NV.map)];
-  if(!NV.pos) NV.map.fitBounds(NV.garis[1].getBounds(),{padding:[30,30]});
+  if(NV.lalu){ NV.map.removeLayer(NV.lalu); NV.lalu=null; }
+  const ll=NV.rute.pts.map(p=>[p.lat,p.lng]), o={lineCap:'round',lineJoin:'round'};
+  NV.garis=[L.polyline(ll,Object.assign({color:'#fff',weight:11,opacity:.95},o)).addTo(NV.map), L.polyline(ll,Object.assign({color:'#2563eb',weight:6,opacity:1},o)).addTo(NV.map)];
+  NV.lalu=L.polyline([],Object.assign({color:'#9aa7ba',weight:6,opacity:1},o)).addTo(NV.map);
+  if(!NV.pos) NV.map.fitBounds(NV.garis[1].getBounds(),{paddingTopLeft:[30,30],paddingBottomRight:[30,50]});
 }
 function nvMarkerPos(){
   if(!NV.map||!NV.pos) return;
   const ll=[NV.pos.lat,NV.pos.lng];
-  if(!NV.mk) NV.mk=L.marker(ll,{icon:L.divIcon({className:'nv-me',html:'<i></i>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000}).addTo(NV.map); else NV.mk.setLatLng(ll);
+  if(!NV.mk) NV.mk=L.marker(ll,{icon:L.divIcon({className:'nv-me',html:'<i></i><s></s>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000}).addTo(NV.map); else NV.mk.setLatLng(ll);
+  const r=Math.min(NV.pos.acc||0,80);
+  if(!NV.akur) NV.akur=L.circle(ll,{radius:r,color:'#2563eb',weight:1,opacity:.35,fillColor:'#2563eb',fillOpacity:.08,interactive:false}).addTo(NV.map); else { NV.akur.setLatLng(ll); NV.akur.setRadius(r); }
+  const el=NV.mk.getElement(), kerucut=el&&el.querySelector('s');
+  if(kerucut){ const h=NV.pos.head; if(h!==null&&h!==undefined&&isFinite(h)&&NV.kec>3){ kerucut.style.display='block'; kerucut.style.transform='rotate('+h+'deg)'; } else kerucut.style.display='none'; }
   if(NV.ikuti) NV.map.setView(ll,Math.max(NV.map.getZoom(),16),{animate:true});
+  nvFabUpdate();
 }
 /* ---- Pelacakan ---- */
 function nvPosisi(p){
   if(!NV) return;
   const c=p.coords, now=p.timestamp||Date.now();
-  const pos={lat:c.latitude,lng:c.longitude,acc:c.accuracy||0};
+  const pos={lat:c.latitude,lng:c.longitude,acc:c.accuracy||0,head:(c.heading!==null&&c.heading!==undefined&&isFinite(c.heading))?c.heading:null};
   const prev=NV.pos, tPrev=NV.tPos; NV.pos=pos; NV.tPos=now;
   nvSet('nvGps',pos.acc>60?'Sinyal GPS lemah':''); 
   let ms=(c.speed!==null&&c.speed!==undefined&&isFinite(c.speed))?c.speed:null;
@@ -10450,13 +10520,14 @@ function nvHitungProgres(){
   }
 }
 async function nvRuteUlang(){
-  nvSet('nvIns','<small>Mencari rute baru...</small>');
+  nvSet('nvIns',nvInsInfo('wait','Mencari rute','Menghitung rute baru dari posisi Anda...'));
   try{ const r=await nvAmbilRute(NV.pos,NV.tujuan); NV.rute=r; NV.idx=0; NV.bicara={}; NV.luarRute=0; nvSimpanCacheRute(NV.job.id,r); nvGambarRute(); nvBicara('Rute baru ditemukan'); }
-  catch(e){ nvSet('nvIns','<small>Tidak bisa menghitung rute baru. Ikuti garis biru atau buka Google Maps.</small>'); }
+  catch(e){ nvSet('nvIns',nvInsInfo('lurus','Rute baru gagal','Ikuti garis biru atau buka Google Maps.')); }
 }
 function nvTampil(){
   if(!NV) return;
   nvSet('nvKec',String(Math.round(NV.kec)));
+  const gg=nvEl('nvGauge'); if(gg) gg.style.setProperty('--k',Math.min(100,Math.max(0,NV.kec/80*100)).toFixed(0)+'%');
   const R=NV.rute;
   if(NV.sisaAda){
     const sisaDur=R&&R.total>0?R.dur*(NV.sisa/R.total):NV.sisa/ (30/3.6);
@@ -10464,10 +10535,13 @@ function nvTampil(){
     nvSet('nvSisa',nvJarak(NV.sisa)); nvSet('nvEta',nvJamStr(Date.now()+dur*1000)); 
   }
   if(NV.aktif) nvSet('nvDur',nvDur((Date.now()-NV.t0)/1000));
-  if(R&&NV.langkah) nvSet('nvIns',`<b>${nvJarak(NV.langkah.jarak)}</b><span>${escapeHtml(NV.langkah.teks)}</span>`);
-  else if(R&&NV.aktif) nvSet('nvIns','<b>Lurus</b><span>Ikuti garis rute sampai tujuan</span>');
-  else if(!R&&NV.sisaAda) nvSet('nvIns',`<b>${nvJarak(NV.sisa)}</b><span>Menuju tujuan (rute tidak tersedia, jarak lurus)</span>`);
-  else if(R) nvSet('nvIns','<b>Siap</b><span>Tekan Mulai saat berangkat</span>');
+  const ins=nvEl('nvIns');
+  if(ins) ins.style.setProperty('--p',(R&&R.total>0&&NV.sisaAda?Math.min(100,Math.max(0,(1-NV.sisa/R.total)*100)):0).toFixed(1)+'%');
+  if(R&&NV.langkah){ const nx=R.steps[NV.langkah.i+1]; nvSet('nvIns',nvInsHtml(NV.langkah.teks,nvJarak(NV.langkah.jarak),nx?nx.teks:'')); }
+  else if(R&&NV.aktif) nvSet('nvIns',nvInsInfo('lurus','Lurus','Ikuti garis rute sampai tujuan'));
+  else if(!R&&NV.sisaAda) nvSet('nvIns',nvInsInfo('lurus',nvJarak(NV.sisa),'Menuju tujuan (rute tidak tersedia, jarak lurus)'));
+  else if(R) nvSet('nvIns',nvInsInfo('start','Siap','Tekan Mulai saat berangkat'));
+  nvGarisLalu();
 }
 function nvDraft(){
   if(!NV||!NV.aktif) return;
@@ -10481,7 +10555,7 @@ function nvMulai(){
   nvBicara('Perjalanan dimulai. Hati-hati di jalan.');
   NV.drafTimer=setInterval(nvDraft,10000);
   const ob=nvEl('nvOffBox'); if(ob) ob.style.display='none';
-  nvSet('nvBtnMulai','Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
+  nvSet('nvBtnMulai',nvI(NV_P.stop)+' Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
   nvTampil();
 }
 function nvTombolUtama(){ if(NV.aktif) nvSelesai(false); else nvMulai(); }
@@ -10500,11 +10574,10 @@ function nvStat(){
 function nvRingkasan(){
   const s=nvStat(), box=nvEl('nvSum'); if(!box) return;
   box.innerHTML=`<div class="nv-sum-card">
-    <h3>${s.sampai?'Anda sudah tiba':'Perjalanan selesai'}</h3>
-    <div class="nv-sum-sub">${escapeHtml(NV.judul)}</div>
+    <div class="nv-sum-head"><div class="nv-sum-ic${s.sampai?'':' selesai'}">${nvI(s.sampai?NV_P.flag:NV_P.timer)}</div><div><h3>${s.sampai?'Anda sudah tiba':'Perjalanan selesai'}</h3><div class="nv-sum-sub">${escapeHtml(NV.judul)}</div></div></div>
     <div class="nv-sum-grid">
-      <div><span>Jarak tempuh</span><b>${s.jarakKm.toFixed(1).replace('.',',')} km</b></div>
-      <div><span>Lama perjalanan</span><b>${nvDur(s.total)}</b></div>
+      <div class="hi"><span>Jarak tempuh</span><b>${s.jarakKm.toFixed(1).replace('.',',')} km</b></div>
+      <div class="hi"><span>Lama perjalanan</span><b>${nvDur(s.total)}</b></div>
       <div><span>Kecepatan rata-rata</span><b>${s.rata?s.rata.toFixed(0):'0'} km/j</b></div>
       <div><span>Kecepatan tertinggi</span><b>${s.maksKmj} km/j</b></div>
       <div><span>Waktu bergerak</span><b>${nvDur(NV.gerak)}</b></div>
@@ -10530,8 +10603,13 @@ function nvBuang(){ nvTutup(true); }
 function nvGMaps(){
   const t=NV.tujuan; window.open(`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}&travelmode=motorcycle`,'_blank','noopener');
 }
-function nvSuaraToggle(){ NV.suara=!NV.suara; nvSet('nvBtnSuara',NV.suara?'Suara: Nyala':'Suara: Mati'); if(!NV.suara){ try{speechSynthesis.cancel();}catch(e){} } }
-function nvPusat(){ NV.ikuti=true; nvMarkerPos(); }
+function nvSuaraUI(){
+  const b=nvEl('nvBtnSuara'); if(!b||!NV) return;
+  b.innerHTML=nvI(NV.suara?NV_P.suaraOn:NV_P.suaraOff);
+  b.classList.toggle('off',!NV.suara); b.setAttribute('aria-pressed',NV.suara?'true':'false'); b.setAttribute('aria-label',NV.suara?'Suara menyala':'Suara mati');
+}
+function nvSuaraToggle(){ NV.suara=!NV.suara; nvSuaraUI(); toast(NV.suara?'Suara navigasi menyala':'Suara navigasi dimatikan'); if(!NV.suara){ try{speechSynthesis.cancel();}catch(e){} } }
+function nvPusat(){ NV.ikuti=true; nvMarkerPos(); nvFabUpdate(); }
 function nvTutup(paksa){
   if(!NV) return;
   if(NV.aktif && !paksa){ if(confirm('Perjalanan masih berjalan. Akhiri sekarang dan lihat ringkasan?')) nvSelesai(false); return; }
@@ -10554,25 +10632,39 @@ async function nvBuka(jobId){
   const riwayat=(j.perjalanan||[]).slice(-1)[0];
   const ov=document.createElement('div'); ov.id='nvOv'; ov.className='nv-ov';
   ov.innerHTML=`
-    <div class="nv-top"><div class="nv-ins" id="nvIns"><small>Menunggu sinyal GPS...</small></div><button type="button" class="nv-x" onclick="nvTutup()" aria-label="Tutup">&times;</button></div>
-    <div class="nv-judul">${escapeHtml(NV.judul)} <span id="nvGps"></span></div>
-    <div class="nv-map" id="nvMap"><div class="nv-nomap">Peta sedang dimuat. Kecepatan dan jarak tetap dihitung dari GPS.</div></div>
+    <div class="nv-top"><div class="nv-ins" id="nvIns">${nvInsInfo('wait','Menunggu GPS','Mencari sinyal satelit...')}</div><button type="button" class="nv-x" onclick="nvTutup()" aria-label="Tutup">${nvI(NV_P.x)}</button></div>
+    <div class="nv-judul"><span class="nv-chip">${nvI(NV_P.pin)}<span class="t">${escapeHtml(NV.judul)}</span></span><span class="nv-gps" id="nvGps"></span></div>
+    <div class="nv-mapwrap">
+      <div class="nv-map" id="nvMap"><div class="nv-nomap">Peta sedang dimuat. Kecepatan dan jarak tetap dihitung dari GPS.</div></div>
+      <div class="nv-fab">
+        <button type="button" id="nvBtnPusat" class="on" onclick="nvPusat()" aria-label="Pusatkan peta ke posisi saya">${nvI(NV_P.fokus)}</button>
+        <button type="button" id="nvBtnSuara" onclick="nvSuaraToggle()" aria-label="Suara menyala" aria-pressed="true">${nvI(NV_P.suaraOn)}</button>
+        <div class="nv-zoom">
+          <button type="button" onclick="nvZoom(1)" aria-label="Perbesar peta">${nvI(NV_P.plus)}</button>
+          <button type="button" onclick="nvZoom(-1)" aria-label="Perkecil peta">${nvI(NV_P.minus)}</button>
+        </div>
+      </div>
+    </div>
     <div class="nv-bot">
-      <div class="nv-speed"><b id="nvKec">0</b><span>km/j</span></div>
-      <div class="nv-stats"><div><span>Sisa</span><b id="nvSisa">-</b></div><div><span>Tiba sekitar</span><b id="nvEta">-</b></div><div><span>Durasi</span><b id="nvDur">0 mnt</b></div></div>
-      ${riwayat?`<div class="nv-last">Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</div>`:''}
-      <div class="nv-off" id="nvOffBox"><div id="nvOffInfo"></div><button type="button" class="btn btn-outline" id="nvBtnOff" onclick="nvTombolOffline()">Siapkan Offline</button></div>
+      <div class="nv-row">
+        <div class="nv-gauge" id="nvGauge"><div class="nv-speed"><b id="nvKec">0</b><span>KM/J</span></div></div>
+        <div class="nv-stats">
+          <div class="nv-st"><span>${nvI(NV_P.rute)}Sisa</span><b id="nvSisa">-</b></div>
+          <div class="nv-st" title="Perkiraan jam tiba"><span>${nvI(NV_P.jam)}Tiba</span><b id="nvEta">-</b></div>
+          <div class="nv-st"><span>${nvI(NV_P.timer)}Durasi</span><b id="nvDur">0 mnt</b></div>
+        </div>
+      </div>
+      ${riwayat?`<div class="nv-last">${nvI(NV_P.jam)}<span>Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</span></div>`:''}
+      <div class="nv-off" id="nvOffBox"><div id="nvOffInfo"></div><button type="button" class="btn btn-outline" id="nvBtnOff" onclick="nvTombolOffline()">Siapkan</button></div>
       <div class="nv-btns">
-        <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">Mulai</button>
-        <button type="button" class="btn btn-outline" id="nvBtnSuara" onclick="nvSuaraToggle()">Suara: Nyala</button>
-        <button type="button" class="btn btn-outline" onclick="nvPusat()">Pusatkan</button>
-        <button type="button" class="btn btn-outline" onclick="nvGMaps()">Google Maps</button>
+        <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">${nvI(NV_P.play)} Mulai</button>
+        <button type="button" class="btn btn-outline nv-alt" onclick="nvGMaps()">${nvI(NV_P.pin)} Google Maps</button>
       </div>
     </div>
     <div class="nv-sum" id="nvSum" style="display:none"></div>`;
   document.body.appendChild(ov); document.body.classList.add('nv-open');
   document.addEventListener('visibilitychange',nvVisibel);
-  nvLayarNyala(); nvOffStatus();
+  nvLayarNyala(); nvOffStatus(); nvSuaraUI();
   // GPS langsung dinyalakan supaya posisi terlihat sebelum Mulai
   NV.watch=navigator.geolocation.watchPosition(nvPosisi,err=>{
     nvSet('nvGps',err&&err.code===1?'Izin lokasi ditolak':'GPS belum dapat sinyal');
@@ -21558,6 +21650,7 @@ const CHANGELOG = [
     items: [
       { kategori: 'Perbaikan', teks: 'Kartu job di HP tidak lagi berkedip kuning saat pil status (mis. Edit belum) diketuk, dan panel status kini terbuka dengan transisi halus.' },
       { kategori: 'Fitur', teks: 'Kolom baru "Detail Alamat" (nama jalan, RT/RW, nomor rumah, atau patokan) di Lokasi Acara. Isiannya otomatis terbawa dari formulir klien di Pesanan Masuk, tampil di kartu pesanan, Detail Job, poster, dan Salin Detail, ikut bisa dicari, serta masuk ke impor/ekspor Excel. Pilihan Jenis Acara (Wedding atau Patuaekkon) dari formulir klien juga langsung mengisi jenis acara job.' },
+      { kategori: 'Peningkatan', teks: 'Tampilan Navigasi Motor dirapikan: kartu belokan kini punya ikon arah, jarak, dan petunjuk "Lalu" berikutnya beserta garis kemajuan rute. Peta lebih luas dengan tombol melayang (pusatkan, suara, perbesar/perkecil), rute yang sudah dilewati berwarna abu-abu, posisi Anda menampilkan arah hadap, dan kecepatan memakai lingkaran penunjuk. Panel bawah lebih ringkas, status peta offline memakai bilah kemajuan, dan ringkasan perjalanan tampil lebih jelas.' },
     ]
   },
   {
@@ -29350,42 +29443,127 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 /* Navigasi Motor: layar penuh, huruf besar, kontras tinggi untuk dibaca di bawah matahari */
 body.nv-open{overflow:hidden}
 .nv-ov{position:fixed; inset:0; z-index:100000; display:flex; flex-direction:column; background:#fffdf5; color:#2a1d04;
-  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
-.nv-top{display:flex; align-items:stretch; gap:8px; padding:10px 10px 6px}
-.nv-ins{flex:1; background:#2a1d04; color:#fff; border-radius:16px; padding:10px 14px; display:flex; flex-direction:column; justify-content:center; min-height:64px}
-.nv-ins b{font-size:26px; line-height:1.1; color:#ffc300}
-.nv-ins span{font-size:16px; font-weight:600; margin-top:2px}
-.nv-ins small{font-size:14px; opacity:.85}
-.nv-x{width:52px; border:0; border-radius:16px; background:#fff; font-size:30px; line-height:1; box-shadow:0 1px 6px rgba(0,0,0,.18); color:#2a1d04}
-.nv-judul{padding:0 14px 6px; font-size:12.5px; font-weight:700; color:#6b5710; display:flex; justify-content:space-between; gap:8px}
-.nv-judul #nvGps{color:#b3261e}
-.nv-map{flex:1; min-height:120px; position:relative; background:#efe9d2}
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  -webkit-tap-highlight-color:transparent; font-variant-numeric:tabular-nums}
+.nv-svg{width:1em; height:1em; display:block; flex:none}
+
+/* kartu instruksi belokan */
+.nv-top{display:flex; align-items:stretch; gap:10px; padding:10px 12px 8px}
+.nv-ins{--p:0%; position:relative; flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:12px 14px 15px; border-radius:20px; overflow:hidden;
+  background:linear-gradient(160deg,#3a2a08,#2a1d04); color:#fff; min-height:80px; box-shadow:0 6px 16px rgba(42,29,4,.28)}
+.nv-ins::before{content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.16)}
+.nv-ins::after{content:""; position:absolute; left:0; bottom:0; height:4px; width:var(--p); background:#ffc300; border-radius:0 4px 4px 0; transition:width .6s ease}
+.nv-ic{flex:none; width:56px; height:56px; border-radius:17px; background:#ffc300; color:#2a1d04; display:flex; align-items:center; justify-content:center; font-size:35px; box-shadow:inset 0 -3px 0 rgba(0,0,0,.14)}
+.nv-ic.wait{background:rgba(255,255,255,.14); color:#ffc300; animation:nvDenyut 1.4s ease-in-out infinite}
+.nv-it{min-width:0; display:flex; flex-direction:column}
+.nv-it b{font-size:29px; line-height:1.05; color:#ffc300; font-weight:800; letter-spacing:-.3px}
+.nv-it span{font-size:16px; line-height:1.25; font-weight:600; margin-top:3px; overflow-wrap:anywhere}
+.nv-it em{font-style:normal; font-size:12.5px; margin-top:4px; opacity:.78; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden}
+.nv-x{flex:none; align-self:flex-start; height:52px; width:52px; border:0; border-radius:20px; background:#fff; color:#2a1d04; box-shadow:0 4px 12px rgba(0,0,0,.14); display:flex; align-items:center; justify-content:center; font-size:22px}
+.nv-x:active{transform:scale(.95)}
+
+/* baris judul job + status GPS */
+.nv-judul{display:flex; align-items:center; gap:8px; padding:0 12px 8px}
+.nv-chip{display:inline-flex; align-items:center; gap:6px; min-width:0; padding:5px 11px 5px 8px; border-radius:999px; background:#fff; border:1.5px solid #f1e2a0; font-size:12.5px; font-weight:700; color:#6b5710}
+.nv-chip .nv-svg{font-size:15px; color:#b8860b}
+.nv-chip .t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nv-gps{flex:none; padding:4px 10px; border-radius:999px; background:#fde8e6; color:#b3261e; font-size:12px; font-weight:700}
+.nv-gps:empty{display:none}
+
+/* peta + tombol melayang */
+.nv-mapwrap{flex:1; min-height:140px; position:relative; isolation:isolate; overflow:hidden; background:#efe9d2}
+.nv-map{position:absolute; inset:0; background:#efe9d2}
 .nv-nomap{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; font-size:13px; color:#6b5710}
-.nv-bot{padding:10px 12px 12px; background:#fff; border-top:2px solid #f1e2a0; box-shadow:0 -4px 14px rgba(0,0,0,.08)}
-.nv-speed{display:flex; align-items:baseline; justify-content:center; gap:8px}
-.nv-speed b{font-size:64px; line-height:1; font-variant-numeric:tabular-nums; font-weight:800}
-.nv-speed span{font-size:18px; font-weight:700; color:#6b5710}
-.nv-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:6px 0 8px; text-align:center}
-.nv-stats span{display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6b5710}
-.nv-stats b{font-size:17px}
-.nv-last{text-align:center; font-size:12px; color:#6b5710; margin-bottom:8px}
-.nv-off{display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:8px 10px; background:#fffbe9; border:1.5px dashed #e8d58a; border-radius:12px; font-size:12px; line-height:1.4; color:#6b5710}
-.nv-off #nvOffInfo{flex:1}
-.nv-off a{color:#b3261e; font-weight:700; margin-left:6px}
-.nv-off .btn{white-space:nowrap; padding:8px 12px; font-size:13px}
-.nv-btns{display:grid; grid-template-columns:1fr 1fr; gap:8px}
-.nv-btns .nv-main{grid-column:1 / -1; font-size:18px; padding:14px}
+.nv-mapwrap .leaflet-bottom{bottom:18px}
+.nv-mapwrap .leaflet-control-attribution{font-size:10px; background:rgba(255,255,255,.82); border-radius:0 8px 0 0; padding:1px 6px}
+.nv-fab{position:absolute; right:10px; top:10px; z-index:800; display:flex; flex-direction:column; gap:8px}
+.nv-fab button{width:46px; height:46px; border:0; border-radius:14px; background:#fff; color:#2a1d04; font-size:23px; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(0,0,0,.22); cursor:pointer}
+.nv-fab button:active{transform:scale(.93)}
+.nv-fab button.on{background:#2a1d04; color:#ffc300}
+.nv-fab button.off{color:#b3261e}
+.nv-fab .nv-zoom{display:flex; flex-direction:column; border-radius:14px; overflow:hidden; box-shadow:0 3px 10px rgba(0,0,0,.22)}
+.nv-fab .nv-zoom button{border-radius:0; box-shadow:none; width:46px; height:42px}
+.nv-fab .nv-zoom button+button{border-top:1px solid #efe2a8}
+
+/* panel bawah */
+.nv-bot{position:relative; z-index:2; margin-top:-16px; padding:17px 12px 12px; background:#fff; border-radius:24px 24px 0 0; box-shadow:0 -6px 20px rgba(42,29,4,.14)}
+.nv-bot::before{content:""; position:absolute; top:7px; left:50%; width:38px; height:4px; margin-left:-19px; border-radius:4px; background:#e8d58a}
+.nv-row{display:flex; align-items:center; gap:10px; margin:0 0 10px}
+.nv-gauge{--k:0%; position:relative; flex:none; width:86px; height:86px; border-radius:50%; background:conic-gradient(#ffc300 var(--k),#f6ecc0 0); display:flex; align-items:center; justify-content:center}
+.nv-gauge::before{content:""; position:absolute; inset:8px; border-radius:50%; background:#fff}
+.nv-speed{position:relative; display:flex; flex-direction:column; align-items:center; line-height:1}
+.nv-speed b{font-size:32px; font-weight:800; line-height:1}
+.nv-speed span{font-size:10.5px; font-weight:800; letter-spacing:.6px; color:#6b5710; margin-top:4px}
+.nv-stats{flex:1; min-width:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0}
+.nv-st{display:flex; flex-direction:column; justify-content:center; padding:8px 3px; border-radius:14px; background:#fff8dc; border:1px solid #f4e7ad; text-align:center; min-width:0}
+.nv-st span{display:flex; align-items:center; justify-content:center; gap:4px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; color:#6b5710}
+.nv-st span .nv-svg{font-size:12px}
+.nv-st b{display:block; margin-top:5px; font-size:15px; letter-spacing:-.2px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.nv-last{display:flex; align-items:center; gap:6px; margin:0 0 8px; padding:6px 10px; border-radius:10px; background:#f7f3e3; font-size:12px; color:#6b5710}
+.nv-last .nv-svg{font-size:14px}
+
+/* peta offline */
+.nv-off{display:flex; align-items:center; gap:10px; margin:0 0 10px; padding:8px 8px 8px 10px; background:#fffbe9; border:1.5px dashed #e8d58a; border-radius:14px; font-size:12px; line-height:1.35; color:#6b5710}
+.nv-off #nvOffInfo{flex:1; min-width:0; display:flex; align-items:center; gap:9px}
+.nv-off-ic{flex:none; width:32px; height:32px; border-radius:10px; background:#fff; border:1px solid #f1e2a0; display:flex; align-items:center; justify-content:center; font-size:20px; color:#2f7a3f}
+.nv-off-ic.warn{color:#b8860b}
+.nv-off-tx{min-width:0; flex:1; display:flex; flex-direction:column}
+.nv-off-tx b{font-size:13px; color:#2a1d04}
+.nv-off-tx small{font-size:11.5px; color:#6b5710; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.nv-off a{color:#b3261e; font-weight:800; font-size:12px; text-decoration:none; padding:6px 4px; margin-left:auto}
+.nv-off .btn{flex:none; white-space:nowrap; padding:9px 12px; font-size:13px; border-radius:12px}
+.nv-bar{display:block; height:6px; margin-top:5px; border-radius:6px; background:#f1e7b8; overflow:hidden}
+.nv-bar u{display:block; height:100%; background:#2f7a3f; border-radius:6px; transition:width .25s}
+
+/* tombol aksi */
+.nv-btns{display:grid; grid-template-columns:1fr auto; gap:8px}
+.nv-btns .btn{display:flex; align-items:center; justify-content:center; gap:8px; border-radius:16px}
+.nv-btns .nv-main{font-size:19px; font-weight:800; padding:15px 14px}
+.nv-btns .nv-main .nv-svg{font-size:20px}
 .nv-btns .nv-main.stop{background:#b3261e; color:#fff; border-color:#8c1d18}
-.nv-pin{font-size:26px; line-height:1; filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
-.nv-me i{display:block; width:20px; height:20px; border-radius:50%; background:#2563eb; border:3px solid #fff; box-shadow:0 0 0 3px rgba(37,99,235,.35),0 1px 4px rgba(0,0,0,.4)}
-.nv-sum{position:absolute; inset:0; z-index:5; background:rgba(42,29,4,.55); display:flex; align-items:flex-end; justify-content:center}
-.nv-sum-card{width:100%; max-width:520px; background:#fff; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
-.nv-sum-card h3{margin:0; font-size:22px}
-.nv-sum-sub{font-size:13px; color:#6b5710; margin:2px 0 12px}
-.nv-sum-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 14px}
-.nv-sum-grid span{display:block; font-size:11.5px; font-weight:700; color:#6b5710; text-transform:uppercase; letter-spacing:.5px}
-.nv-sum-grid b{font-size:19px}
+.nv-btns .nv-alt{padding:15px 16px; font-size:14px; font-weight:700}
+.nv-btns .nv-alt .nv-svg{font-size:19px}
+
+/* penanda di peta */
+.nv-pin{filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.nv-pin svg{display:block}
+.nv-me i{display:block; width:20px; height:20px; border-radius:50%; background:#2563eb; border:3px solid #fff; box-shadow:0 0 0 3px rgba(37,99,235,.35),0 1px 4px rgba(0,0,0,.4); animation:nvDenyutMe 2s ease-out infinite}
+.nv-me s{position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; pointer-events:none; display:none;
+  background:conic-gradient(from -28deg, rgba(37,99,235,.5) 0deg, rgba(37,99,235,0) 56deg, transparent 0)}
+@keyframes nvDenyutMe{0%{box-shadow:0 0 0 3px rgba(37,99,235,.4),0 1px 4px rgba(0,0,0,.4)} 70%{box-shadow:0 0 0 13px rgba(37,99,235,0),0 1px 4px rgba(0,0,0,.4)} 100%{box-shadow:0 0 0 3px rgba(37,99,235,0),0 1px 4px rgba(0,0,0,.4)}}
+@keyframes nvDenyut{0%,100%{opacity:1} 50%{opacity:.55}}
+@keyframes nvNaik{from{transform:translateY(40px); opacity:0} to{transform:none; opacity:1}}
+
+/* ringkasan perjalanan */
+.nv-sum{position:absolute; inset:0; z-index:5; background:rgba(42,29,4,.55); display:flex; align-items:flex-end; justify-content:center; backdrop-filter:blur(2px)}
+.nv-sum-card{position:relative; width:100%; max-width:520px; background:#fff; border-radius:26px 26px 0 0; padding:22px 16px calc(16px + env(safe-area-inset-bottom,0px)); box-shadow:0 -10px 30px rgba(0,0,0,.25); animation:nvNaik .35s cubic-bezier(.16,1,.3,1) both}
+.nv-sum-card::before{content:""; position:absolute; top:8px; left:50%; width:38px; height:4px; margin-left:-19px; border-radius:4px; background:#e8d58a}
+.nv-sum-head{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.nv-sum-ic{flex:none; width:48px; height:48px; border-radius:50%; background:#e4f4e6; color:#2f7a3f; display:flex; align-items:center; justify-content:center; font-size:26px}
+.nv-sum-ic.selesai{background:#fff1c2; color:#b8860b}
+.nv-sum-card h3{margin:0; font-size:21px}
+.nv-sum-sub{font-size:13px; color:#6b5710; margin-top:2px}
+.nv-sum-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.nv-sum-grid>div{padding:10px 12px; border-radius:14px; background:#fff8dc; border:1px solid #f4e7ad}
+.nv-sum-grid>div.hi{background:#2a1d04; border-color:#2a1d04}
+.nv-sum-grid>div.hi span{color:#e8d58a}
+.nv-sum-grid>div.hi b{color:#ffc300}
+.nv-sum-grid span{display:block; font-size:11px; font-weight:800; color:#6b5710; text-transform:uppercase; letter-spacing:.5px}
+.nv-sum-grid b{display:block; margin-top:3px; font-size:19px}
 .nv-sum-btns{display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-top:16px}
+@media(max-height:720px){
+  .nv-top{padding-top:8px} .nv-ins{min-height:66px; padding:9px 12px 12px; gap:10px}
+  .nv-ic{width:46px; height:46px; font-size:29px; border-radius:14px} .nv-it b{font-size:24px} .nv-it span{font-size:14.5px}
+  .nv-x{height:46px; width:46px}
+  .nv-gauge{width:72px; height:72px} .nv-gauge::before{inset:7px} .nv-speed b{font-size:26px}
+  .nv-last{display:none} .nv-off-ic{display:none} .nv-off{padding:6px 6px 6px 10px; margin-bottom:8px}
+  .nv-row{margin-bottom:8px} .nv-btns .nv-main,.nv-btns .nv-alt{padding-top:12px; padding-bottom:12px}
+}
+@media(max-width:340px){
+  .nv-st span{font-size:9px; letter-spacing:.2px} .nv-st span .nv-svg{display:none} .nv-st b{font-size:14px}
+  .nv-btns .nv-alt{padding-left:12px; padding-right:12px} .nv-it b{font-size:22px}
+}
+@media(prefers-reduced-motion:reduce){ .nv-me i,.nv-ic.wait,.nv-sum-card{animation:none} .nv-ins::after,.nv-bar u{transition:none} }
 @media(min-width:900px){ .nv-ov{max-width:520px; margin:0 auto; border-left:1px solid #efe2a8; border-right:1px solid #efe2a8} }
 </style>
 
