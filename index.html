@@ -7570,6 +7570,7 @@ const EXCEL_FIELD_MAP = [
   {header:'Kecamatan', field:'kecamatan'},
   {header:'Kabupaten', field:'kabupaten'},
   {header:'Provinsi', field:'provinsi'},
+  {header:'Detail Alamat', field:'alamatDetail'},
   {header:'Link Maps', field:'linkMaps'},
   {header:'Titik Koordinat (Lat, Lng)', field:'koordinat'},
   {header:'Proses Edit (Selesai/Belum Selesai)', field:'prosesEdit'},
@@ -8104,7 +8105,7 @@ const PSN_HEADER = {
   igPengantinWanita:'IG Pengantin Wanita', igPengantinPria:'IG Pengantin Pria',
   namaAnak:'Nama Anak', igAnak:'IG Anak', namaIbu:'Nama Ibu', igIbu:'IG Ibu', namaAyah:'Nama Ayah', igAyah:'IG Ayah',
   paket:'Paket', addOn:'Add-On', pemilihanFoto:'Pemilihan Foto', tanggalAcara:'Tanggal Acara',
-  waktuAcara:'Waktu Acara', jamAcara:'Jam Acara', jumlahHariAcara:'Jumlah Hari Acara', alamat:'Alamat', maps:'Maps',
+  jenisAcara:'Jenis Acara', waktuAcara:'Waktu Acara', jamAcara:'Jam Acara', jumlahHariAcara:'Jumlah Hari Acara', alamat:'Alamat', alamatDetail:'Detail Alamat', maps:'Maps',
   pengambilanHasilCetak:'Pengambilan Hasil Cetak', konsepPakaian:'Konsep Pakaian', igVendor:'IG Vendor',
   catatan:'Catatan', kodeVoucher:'Kode Voucher', diskon:'Diskon', dp:'DP', total:'Total'
 };
@@ -8172,7 +8173,7 @@ function psnRingkas(p){
     return { ok:true, d, nama: d.namaKlien || p.nama || 'Tanpa nama', mempelai: d.namaMempelai || '',
       tanggal: (d.tanggal && d.tanggal.start) || p.tanggal_acara || '',
       tanggalSelesai: (d.tanggal && d.tanggal.end) || '',
-      jam: d.jam || '', lokasi, paket: d.paket || '',
+      jam: d.jam || '', lokasi, lokasiDetail: d.alamatDetail || '', paket: d.paket || '',
       harga: d.penghasilan || 0, diskon: d.diskon || 0, dp: d.dp || 0 };
   }catch(e){
     return { ok:false, nama: p.nama || 'Tanpa nama', tanggal: p.tanggal_acara || '', err: String((e && e.message) || e) };
@@ -8473,6 +8474,7 @@ function psnKartuHtml(p){
   if(r.tanggal) rows.push(`<li>${ic('calendar')}<span>${escapeHtml(psnTglPanjang(r.tanggal))}${(r.tanggalSelesai && r.tanggalSelesai!==r.tanggal) ? ' &ndash; ' + escapeHtml(psnTglPanjang(r.tanggalSelesai)) : ''}${r.jam ? ' · ' + escapeHtml(r.jam) + ' WIB' : ''}</span></li>`);
   else rows.push(`<li>${ic('calendar')}<span class="mut">Tanggal acara tidak terbaca, periksa di detail</span></li>`);
   if(r.lokasi) rows.push(`<li>${ic('map-pin')}<span>${escapeHtml(r.lokasi)}</span></li>`);
+  if(r.lokasiDetail) rows.push(`<li>${ic('map-pin')}<span class="mut">Detail: ${escapeHtml(r.lokasiDetail)}</span></li>`);
   if(p.wa) rows.push(`<li>${ic('phone')}<span>0${escapeHtml(p.wa)}</span></li>`);
   if(r.paket) rows.push(`<li>${ic('camera')}<span>${escapeHtml(r.paket)}</span></li>`);
   if(r.ok && (r.harga || r.dp)){
@@ -11788,7 +11790,7 @@ function plWithoutAddOnNone(v){
 function plNormalizeCore(sourceKey, f){
   const src = PRICELIST_SOURCES[sourceKey];
   const out = { namaKlien:'', namaMempelai:'', wa:'', jenis:'', jenisKeep:[], jenisLain:'', tanggal:null, jam:'',
-    alamat:null, maps:'', paket:'', deskripsi:'', addOn:'', ig:{}, pengambilan:'', penghasilan:0, diskon:0, dp:0,
+    alamat:null, alamatDetail:'', maps:'', paket:'', deskripsi:'', addOn:'', ig:{}, pengambilan:'', penghasilan:0, diskon:0, dp:0,
     catatanBaris:[], catatanJenis:'', detail:{}, peringatan:[] };
   const g = k => plClean(f[k]);
   const lines = out.catatanBaris;
@@ -11800,6 +11802,7 @@ function plNormalizeCore(sourceKey, f){
     out.tanggal = plParseTanggal(t);
     out.maps = g('Maps');
     out.alamat = plParseAlamat(f['Alamat']);
+    out.alamatDetail = g('Detail Alamat');
     out.paket = g('Paket');
     out.addOn = plWithoutAddOnNone(f['Add-On']);   // kolom Add-On sendiri (bukan lagi diselipkan ke Deskripsi Paket)
     out.pengambilan = /^(Diantar|Dijemput)$/i.test(g('Pengambilan Hasil Cetak')) ? (/^diantar$/i.test(g('Pengambilan Hasil Cetak'))?'Diantar':'Dijemput') : '';
@@ -11835,6 +11838,7 @@ function plNormalizeCore(sourceKey, f){
       } else {
         out.jenis = 'Wedding'; out.jenisKeep = ['Wedding','Patuaekkon'];
         out.catatanJenis = 'Pricelist Wedding mencakup Wedding dan Patuaekkon, periksa Jenis Acara.';
+        { const jp = g('Jenis Acara'); if(/patuaekkon/i.test(jp)){ out.jenis = 'Patuaekkon'; out.catatanJenis = ''; } else if(/^wedding/i.test(jp)){ out.jenis = 'Wedding'; out.catatanJenis = ''; } }
         det('konsepPakaian', g('Konsep Pakaian') || g('Adat/Konsep Pakaian'));
       }
     }
@@ -11883,6 +11887,7 @@ function plNormalizeCore(sourceKey, f){
   out.tanggal = plParseTanggal(f['Tanggal Acara']);
   out.maps = g('Maps Acara') || g('Maps');
   out.alamat = plParseAlamat(f['Alamat Acara']);
+  out.alamatDetail = g('Detail Alamat');
   { // Formulir terbaru: Desa, Kecamatan, Kabupaten, Provinsi bisa berupa kolom tersendiri.
     const aD = g('Desa'), aK = g('Kecamatan'), aB = g('Kabupaten'), aP = g('Provinsi') || g('Pervinsi');
     if(aD || aK || aB || aP) out.alamat = { desa:aD, kecamatan:aK, kabupaten:aB, provinsi:aP, terurai:true };
@@ -11920,6 +11925,7 @@ function plNormalizeCore(sourceKey, f){
       out.jam = plParseWaktu(f['Waktu Acara']);
       out.jenis = 'Wedding'; out.jenisKeep = ['Wedding','Patuaekkon'];
       out.catatanJenis = 'Biodata Wedding mencakup Wedding dan Patuaekkon, periksa Jenis Acara.';
+      { const jp = g('Jenis Acara'); if(/patuaekkon/i.test(jp)){ out.jenis = 'Patuaekkon'; out.catatanJenis = ''; } else if(/^wedding/i.test(jp)){ out.jenis = 'Wedding'; out.catatanJenis = ''; } }
       det('konsepPakaian', g('Adat/Konsep Pakaian'));
     }
   }
@@ -12082,6 +12088,7 @@ function plApplyToForm(form, data){
     if(data.alamat.provinsi) put('Provinsi', '[name="provinsi"]', data.alamat.provinsi);
     if(!data.alamat.terurai) review.push('Alamat dari pricelist berformat lama (satu kolom), seluruhnya ditaruh di kolom Desa, pecah manual ke Kecamatan/Kabupaten.');
   }
+  if(data.alamatDetail) put('Detail Alamat', '[name="alamatDetail"]', data.alamatDetail);
   const coord = plCoordsFromLink(data.maps);
   if(coord){
     put('Titik Koordinat', '#koordinatInput', coord, { read: ()=>{ const c = parseCoordString(val('#koordinatInput')); return c ? c.lat.toFixed(6)+', '+c.lng.toFixed(6) : ''; } });
@@ -12193,7 +12200,7 @@ function plApplyToForm(form, data){
 
 function buildJobFormHtml(j){
   const d = j || {
-    tanggalAcara:'', tanggalSelesai:'', jamAcara:'', desa:'', dusun:'', adaDusun:false, kecamatan:'', kabupaten:'', provinsi:'', linkMaps:'', koordinat:'',
+    tanggalAcara:'', tanggalSelesai:'', jamAcara:'', desa:'', dusun:'', adaDusun:false, alamatDetail:'', kecamatan:'', kabupaten:'', provinsi:'', linkMaps:'', koordinat:'',
     jenisAcara:'', jenisAcaraLain:'', namaKlien:'', namaMempelai:'', noWhatsapp:'', instagramList:[], detailAcara:{}, paket:'', deskripsiPaket:'', addOn:'',
     prosesEdit:'Belum Selesai', prosesCetak:'Belum Selesai', pengiriman:'Belum Dijemput', linkMapsAntar:'', jarakAntarKm:'', ongkirAntar:'',
     vendor:'', vendorLain:'', timFreelancer:'', dp:'', biayaCetak:'', honorTim:'', honorTimList:[], diskon:'',
@@ -12286,6 +12293,11 @@ function buildJobFormHtml(j){
         <div><label>Kecamatan</label><input type="text" name="kecamatan" value="${escapeHtml(d.kecamatan)}"></div>
         <div><label>Kabupaten</label><input type="text" name="kabupaten" value="${escapeHtml(d.kabupaten)}"></div>
         <div><label>Provinsi</label><input type="text" name="provinsi" value="${escapeHtml(d.provinsi)}"></div>
+        <div class="full">
+          <label>Detail Alamat</label>
+          <textarea name="alamatDetail" rows="2" maxlength="300" placeholder="Contoh: Jl. Lintas No. 12, RT 02/RW 01, depan Masjid Al-Ikhlas">${escapeHtml(d.alamatDetail||'')}</textarea>
+          <div class="field-hint">Nama jalan, RT/RW, nomor rumah, atau patokan terdekat.</div>
+        </div>
         <input type="hidden" name="linkMaps" value="${escapeHtml(d.linkMaps||'')}">
         <div class="full">
           <label>Titik Koordinat</label>
@@ -13267,7 +13279,7 @@ function renderDaftarTable(){
   if(q){
     const qDigits = q.replace(/[^0-9]/g,'');
     list = list.filter(j=>{
-      const hay = [j.namaKlien,j.namaMempelai,j.desa,j.dusun,j.kecamatan,j.kabupaten,j.provinsi,j.jenisAcara,j.vendor,j.vendorLain,j.paket,j.deskripsiPaket,j.addOn, ...Object.values(j.detailAcara || {})]
+      const hay = [j.namaKlien,j.namaMempelai,j.desa,j.dusun,j.kecamatan,j.kabupaten,j.provinsi,j.alamatDetail,j.jenisAcara,j.vendor,j.vendorLain,j.paket,j.deskripsiPaket,j.addOn, ...Object.values(j.detailAcara || {})]
         .join(' ').toLowerCase();
       if(hay.includes(q)) return true;
       if(isAdmin() && qDigits && String(j.noWhatsapp||'').replace(/[^0-9]/g,'').includes(qDigits)) return true;
@@ -15615,6 +15627,7 @@ function openJobDetailModal(jobId){
       ['Tanggal Acara', fmtTglJob(j)],
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
+      ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
       ['Link Maps', j.linkMaps||'-'],
       ['Titik Koordinat', j.koordinat||'-'],
       ['Jarak dari Kaone Motret (Real)', jarakJalanTeksAwal, 'jdJarakJalanText'],
@@ -15798,6 +15811,7 @@ function buildJobPosterHtml(j){
       ...mempelaiDetailRows(j),
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
+      ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
       ['Link Maps', j.linkMaps||'-'],
       ...(jarakJalanPoster!==null ? [['Jarak dari Kaone Motret (Real)', fmtJarakJalan(jarakJalanPoster)]] : []),
       ...(isAdmin() && jarakJalanPoster!==null ? [['Saran Transport', fmtRp(hitungSaranTransport(jarakJalanPoster))]] : []),
@@ -16022,6 +16036,7 @@ function copyJobDetails(jobId){
       ['Tanggal Acara', fmtTglJob(j)],
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
+      ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
       ['Link Maps', j.linkMaps||'-'],
       ['Titik Koordinat', j.koordinat||'-'],
       ['Jarak dari Kaone Motret (Real)', jarakJalanCopy===null?'- (belum dihitung, buka Detail Job dulu)':fmtJarakJalan(jarakJalanCopy)],
@@ -21542,6 +21557,7 @@ const CHANGELOG = [
     tanggal: '21 Desember 2026',
     items: [
       { kategori: 'Perbaikan', teks: 'Kartu job di HP tidak lagi berkedip kuning saat pil status (mis. Edit belum) diketuk, dan panel status kini terbuka dengan transisi halus.' },
+      { kategori: 'Fitur', teks: 'Kolom baru "Detail Alamat" (nama jalan, RT/RW, nomor rumah, atau patokan) di Lokasi Acara. Isiannya otomatis terbawa dari formulir klien di Pesanan Masuk, tampil di kartu pesanan, Detail Job, poster, dan Salin Detail, ikut bisa dicari, serta masuk ke impor/ekspor Excel. Pilihan Jenis Acara (Wedding atau Patuaekkon) dari formulir klien juga langsung mengisi jenis acara job.' },
     ]
   },
   {
