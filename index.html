@@ -17890,6 +17890,91 @@ function simpanMolor(){
   toast(jam?`Jam kerja ditambah ${jam} jam`:'Jam kerja dikembalikan sesuai jadwal');
   refreshView();
 }
+/* ---------- Ubah Tim: ganti siapa yang ikut di sebuah job; jamnya dibagi ulang dan menggantikan tugas lama ---------- */
+let ubahTim=null;
+function ubahTimData(){
+  const job=(jobs||[]).find(j=>String(j.id)===ubahTim.jobId); if(!job) return null;
+  const akun=taskEligibleAccounts(), ids=new Set(akun.map(a=>String(a.id)));
+  const lama=(tasks||[]).filter(t=>String(t.jobId)===ubahTim.jobId && ids.has(String(t.userId)));
+  const pool=akun.filter(a=>ubahTim.hadir.has(String(a.id)));
+  const plan=pool.length?rtBuatRencana(job,{pool, molor:0}):{error:'Centang minimal satu anggota.'};
+  return {job, akun, lama, plan};
+}
+function bukaUbahTim(jobId){
+  if(!isAdmin()) return;
+  const job=(jobs||[]).find(j=>String(j.id)===String(jobId)); if(!job) return;
+  const ids=new Set(taskEligibleAccounts().map(a=>String(a.id)));
+  ubahTim={jobId:String(job.id), hadir:new Set((tasks||[]).filter(t=>String(t.jobId)===String(job.id) && ids.has(String(t.userId))).map(t=>String(t.userId)))};
+  showModal(`<button type="button" class="close-x" id="closeModal">${ic('close')}</button>
+    <h3>${ic('user')} Ubah Tim</h3>
+    <div class="field-hint">${escapeHtml(job.namaKlien||'Tanpa Nama')} · ${escapeHtml(formatTaskDate(job.tanggalAcara))}</div>
+    <div id="ubahTimIsi"></div>`);
+  gambarUbahTim();
+}
+function ubahTimPilih(id, ikut){ if(!ubahTim) return; ikut?ubahTim.hadir.add(String(id)):ubahTim.hadir.delete(String(id)); gambarUbahTim(); }
+function gambarUbahTim(){
+  const box=document.getElementById('ubahTimIsi'); if(!box||!ubahTim) return;
+  const d=ubahTimData(); if(!d) return;
+  const p=d.plan, keluar=d.akun.filter(a=>!ubahTim.hadir.has(String(a.id)) && d.lama.some(t=>String(t.userId)===String(a.id)));
+  const bentrok=[];
+  if(!p.error){
+    const rentang=getJobDateRange(d.job);
+    p.items.forEach(it=>Object.keys(it.days).forEach(h=>{
+      const tgl=rentang[Number(h)-1]||d.job.tanggalAcara;
+      findTaskConflicts(it.userId, tgl, it.days[h], null).filter(c=>String(c.jobId)!==ubahTim.jobId)
+        .forEach(c=>bentrok.push(`${it.username} bentrok jam dengan ${getTaskJobLabel(c)} pada ${formatTaskDate(tgl)}.`));
+    }));
+  }
+  box.innerHTML=`<div class="task-auto-box">
+      <span class="ta-label">Yang ikut di job ini</span>
+      <div class="ta-chips">${d.akun.map(a=>`<label class="task-auto-chip"><input type="checkbox" ${ubahTim.hadir.has(String(a.id))?'checked':''} onchange="ubahTimPilih('${escapeHtml(String(a.id))}', this.checked)"> ${escapeHtml(a.username)}</label>`).join('')}</div>
+      ${p.error?`<div class="ta-giliran"><span>${escapeHtml(p.error)}</span></div>`:`
+        ${p.giliran?`<div class="ta-giliran">${ic('clock')}<span>${escapeHtml(p.giliran)}</span></div>`:''}
+        <div class="ta-list">${p.ringkas.map(r=>`<div class="ta-org"><div class="ta-org-top"><b>${escapeHtml(r.nama)}</b><span class="ta-role">${escapeHtml(r.role)}</span><span class="ta-plus">${rtJam(r.tambah)}</span></div>
+          <div class="ta-jadwal">${r.jadwal.map(x=>`<span>${escapeHtml(x)}</span>`).join('')||'<em>Belum kebagian</em>'}</div></div>`).join('')}</div>`}
+      ${[...p.warn||[], ...bentrok, ...keluar.map(a=>`${a.username} tidak ikut lagi, tugasnya di job ini dihapus.`)].map(x=>`<div class="ubah-awas">${ic('warning')}<span>${escapeHtml(x)}</span></div>`).join('')}
+    </div>
+    ${d.lama.length?'<div class="field-hint">Jam lama, termasuk yang pernah diubah manual atau ditambah karena molor, diganti dengan susunan di atas.</div>':''}
+    <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="simpanUbahTim()" ${p.error?'disabled':''}>${ic('save')} Simpan</button></div>`;
+}
+function simpanUbahTim(){
+  if(!isAdmin()||!ubahTim) return;
+  const d=ubahTimData(); if(!d || d.plan.error || !d.plan.items.length) return;
+  const {job, lama, plan}=d, durasi=Math.max(1,getJobDurasiHari(job)), rentang=getJobDateRange(job);
+  const pakai=new Set(), kabar={}, sekarang=Date.now();
+  const tandai=(uid,jenis,t)=>{ const k=String(uid); if(!kabar[k] || jenis==='baru') kabar[k]={jenis,t}; };
+  const orangLama=new Set(lama.map(t=>String(t.userId)));
+  plan.items.forEach(it=>Object.keys(it.days).forEach(h=>{
+    const hari=Number(h), tanggal=durasi>1?(rentang[hari-1]||job.tanggalAcara):job.tanggalAcara;
+    const slots=it.days[h].map(x=>({mulai:x.mulai, selesai:x.selesai}));
+    let t=lama.find(x=>!pakai.has(x) && String(x.userId)===String(it.userId) && (durasi<2 || (getTaskHari(x)||1)===hari));
+    if(t){
+      pakai.add(t);
+      if(t.role===it.role && JSON.stringify(getTaskSlots(t))===JSON.stringify(slots)) return;
+      t.slots=slots; t.role=it.role; t.molor=0; t.molorAsal='';
+      if(t.autoCompleted && !t.manualStatusSet){ const dl=getTaskDeadline(t); if(dl && new Date()<dl){ t.status='Belum'; t.autoCompleted=false; } }
+      t.updatedAt=sekarang; t.updatedBy=currentUserId;
+      tandai(it.userId,'ubah',t);
+    } else {
+      t={ id:'task_'+sekarang+'_'+Math.random().toString(36).slice(2,8), userId:it.userId, username:it.username, role:it.role,
+        jobId:job.id, jobName:job.namaKlien||'Tanpa Nama', tanggal, hari, slots, keterangan:'', status:'Belum', createdAt:sekarang, createdBy:currentUserId };
+      tasks.push(t); pakai.add(t);
+      tandai(it.userId, orangLama.has(String(it.userId))?'ubah':'baru', t);
+    }
+  }));
+  const buang=new Set(lama.filter(t=>!pakai.has(t)));
+  buang.forEach(t=>{ const masih=plan.items.some(it=>String(it.userId)===String(t.userId)); tandai(t.userId, masih?'ubah':'batal', t); });
+  tasks=tasks.filter(t=>!buang.has(t));
+  saveTasks();
+  const judul={baru:'Tugas baru', ubah:'Jadwal tugas diubah', batal:'Tugas dibatalkan'};
+  Object.keys(kabar).forEach(uid=>{
+    if(uid===String(currentUserId)) return;
+    const {jenis,t}=kabar[uid];
+    pushNotify({ userIds:[uid] }, { title:`${judul[jenis]}: ${getTaskJobLabel(t)}`, body:formatTaskDate(getTaskDate(t)), tag:'tasktim_'+job.id+'_'+uid, view:'tugas' });
+  });
+  closeModal(); ubahTim=null; toast('Tim job berhasil diubah'); refreshView();
+  rtRapikanGiliran(job);
+}
 function tkRowHtml(t, o){
   const status = t.status||'Belum', done = status==='Selesai';
   const job = getTaskJob(t);
@@ -17931,6 +18016,7 @@ function tkRowHtml(t, o){
       ${canAct ? `<div class="tk-acts">
         <button type="button" class="btn ${done?'btn-outline':'btn-primary'} tk-act-main" data-task-toggle="${escapeHtml(t.id)}">${done?ic('undo'):ic('check')} ${toggleLbl}</button>
         ${isAdmin() && getTaskDate(t) && getTaskDate(t)<=o.todayYmd ? `<button type="button" class="btn btn-outline tk-molor" data-task-molor="${escapeHtml(t.id)}">${ic('clock')} Acara Molor</button>` : ''}
+        ${isAdmin() && job && (getJobDateRange(job).slice(-1)[0]||job.tanggalAcara||'')>=o.todayYmd ? `<button type="button" class="btn btn-outline tk-molor" data-task-ubahtim="${escapeHtml(job.id)}">${ic('user')} Ubah Tim</button>` : ''}
         <div class="tk-acts2">
           <button type="button" class="icon-btn task-comment-btn tk-act" data-task-comment="${escapeHtml(t.id)}" aria-label="Komentar tugas">${ic('chat')} Komentar${nKom?`<span class="task-comment-count">${nKom}</span>`:''}${unread?'<span class="task-comment-dot"></span>':''}</button>
           ${isAdmin()?`<button type="button" class="icon-btn tk-act" data-task-edit="${escapeHtml(t.id)}" aria-label="Edit tugas">${ic('edit')} Edit</button>
@@ -19233,6 +19319,7 @@ function bindTaskHandlers(){
   document.getElementById('btnTaskMore')?.addEventListener('click',()=>{ taskVisibleCount += TASK_PAGE; refreshView(); });
   document.querySelectorAll('[data-task-toggle]').forEach(btn=>btn.addEventListener('click',()=>toggleTaskStatus(btn.dataset.taskToggle)));
   document.querySelectorAll('[data-task-edit]').forEach(btn=>btn.addEventListener('click',()=>openTaskFormModal(btn.dataset.taskEdit)));
+  document.querySelectorAll('[data-task-ubahtim]').forEach(btn=>btn.addEventListener('click',()=>bukaUbahTim(btn.dataset.taskUbahtim)));
   document.querySelectorAll('[data-task-molor]').forEach(btn=>btn.addEventListener('click',()=>bukaMolor(btn.dataset.taskMolor)));
   document.querySelectorAll('[data-task-delete]').forEach(btn=>btn.addEventListener('click',()=>deleteTask(btn.dataset.taskDelete)));
   document.querySelectorAll('[data-task-comment]').forEach(btn=>btn.addEventListener('click',()=>openTaskCommentModal(btn.dataset.taskComment)));
@@ -21862,6 +21949,7 @@ const CHANGELOG = [
     items: [
       { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
       { kategori: 'Peningkatan', teks: 'Giliran wedding ikut disesuaikan otomatis: kalau tugas wedding yang tanggalnya lebih awal disimpan atau dihapus, jam tugas pada wedding sesudahnya yang belum berlangsung ditukar supaya tetap bergantian. Admin diberi tahu job mana yang berubah.' },
+      { kategori: 'Fitur', teks: 'Tombol "Ubah Tim" di rincian tugas (Admin, untuk job yang belum lewat): centang siapa yang ikut, lihat pratinjau jamnya, lalu simpan. Tugas lama otomatis diganti, anggota diberi tahu, dan giliran wedding sesudahnya ikut disesuaikan.' },
     ]
   },
   {
@@ -29704,6 +29792,9 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 .izin-form-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px}
 .ta-giliran{display:flex; align-items:flex-start; gap:8px; margin-top:8px; padding:8px 11px; border-radius:12px; background:#fff1b8; font-size:12.5px; font-weight:700; line-height:1.45}
 .ta-giliran svg{width:16px; height:16px; flex:none; margin-top:1px}
+.ubah-awas{display:flex; align-items:flex-start; gap:8px; margin-top:8px; padding:8px 11px; border-radius:12px; background:#fde8e6; color:#8f1d17; font-size:12.5px; line-height:1.45}
+.ubah-awas svg{width:16px; height:16px; flex:none; margin-top:1px}
+#ubahTimIsi .task-auto-box{margin:10px 0}
 .ta-cara{margin-top:10px} .ta-cara summary{cursor:pointer; font-size:13px; font-weight:700; color:var(--ink-soft); padding:4px 0}
 .task-auto-res{margin-top:12px; padding-top:12px; border-top:1px dashed #e8d58a}
 .task-auto-ok{display:flex; gap:8px; align-items:flex-start; font-weight:700; font-size:13px; color:#2f7a3f}
