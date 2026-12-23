@@ -18599,7 +18599,7 @@ function rtKurang(rentang, potong){
 }
 /* Wedding foto: siapa yang membuka jadwal (jam paling awal) di tiap job wedding lain, sampai tanggal job ini.
    Hanya dari tugas yang sudah disimpan. Hasil: { userId: {kunci, tgl} } berisi giliran pertama TERAKHIR tiap orang. */
-function rtGiliranPertama(job){
+function rtGiliranPertama(job,batas){
   const tim=new Set((taskEligibleAccounts()||[]).map(a=>String(a.id))), perJob={}, hasil={};
   (tasks||[]).forEach(t=>{
     if(!t.jobId || String(t.jobId)===String(job.id) || !tim.has(String(t.userId))) return;
@@ -18616,10 +18616,62 @@ function rtGiliranPertama(job){
       if(a<awal){ awal=a; siapa=[id]; } else if(a===awal && !siapa.includes(id)) siapa.push(id);
     }));
     if(siapa.length!==1) return; // mulai berbarengan: tidak ada yang "pertama"
-    const kunci=tgl+'|'+String(Math.max(0,...list.map(t=>Number(t.createdAt)||0))).padStart(16,'0');
+    const kunci=rtKunciJob(j,list);
+    if(batas && kunci>=batas) return;
     if(!hasil[siapa[0]] || kunci>hasil[siapa[0]].kunci) hasil[siapa[0]]={kunci, tgl};
   });
   return hasil;
+}
+/* Urutan job: tanggal acara, lalu waktu tugasnya dibuat */
+function rtKunciJob(j,list){ return String(j.tanggalAcara||'')+'|'+String(Math.max(0,...list.map(t=>Number(t.createdAt)||0))).padStart(16,'0'); }
+/* Setelah tugas sebuah wedding disimpan atau dihapus, wedding SESUDAHNYA yang belum berlangsung
+   disesuaikan supaya giliran pertama tetap bergantian: jam kedua orang itu ditukar. */
+function rtRapikanGiliran(jobAsal){
+  if(!jobAsal || !jobAsal.tanggalAcara) return;
+  const asal=rtKlasifikasi(jobAsal); if(asal.tipe!=='wedding' || asal.video) return;
+  const hariIni=kmTodayISO(), dari=String(jobAsal.tanggalAcara);
+  const tim=new Set((taskEligibleAccounts()||[]).map(a=>String(a.id)));
+  const tugas=j=>(tasks||[]).filter(t=>String(t.jobId)===String(j.id) && tim.has(String(t.userId)));
+  const urut=(jobs||[]).filter(j=>String(j.id)!==String(jobAsal.id) && String(j.tanggalAcara||'')>dari && String(j.tanggalAcara)>hariIni)
+    .map(j=>({j, list:tugas(j)})).filter(x=>x.list.length).map(x=>Object.assign(x,{kunci:rtKunciJob(x.j,x.list)}))
+    .sort((a,b)=>a.kunci.localeCompare(b.kunci));
+  const ubah=[], kena={};
+  urut.forEach(({j,list,kunci})=>{
+    const kk=rtKlasifikasi(j); if(kk.tipe!=='wedding' || kk.video) return;
+    if(list.some(t=>t.role==='Videografer' || t.status==='Selesai')) return;
+    const orang=[...new Set(list.map(t=>String(t.userId)))]; if(orang.length<2) return;
+    let awal=Infinity, siapa=[];
+    list.forEach(t=>getTaskSlots(t).forEach(sl=>{
+      const a=(Math.max(1,getTaskHari(t)||1)-1)*1440+rtMin(sl.mulai), id=String(t.userId);
+      if(a<awal){ awal=a; siapa=[id]; } else if(a===awal && !siapa.includes(id)) siapa.push(id);
+    }));
+    if(siapa.length!==1) return;
+    const pertama=siapa[0], g=rtGiliranPertama(j,kunci), k=id=>g[id]?g[id].kunci:'';
+    const target=orang.slice().sort((a,b)=>k(a).localeCompare(k(b)) || (a===pertama?-1:b===pertama?1:0))[0];
+    if(target===pertama) return;
+    // Tukar jam per hari; kalau susunannya tidak berpasangan rapi, biarkan apa adanya
+    const hari=[...new Set(list.map(t=>getTaskHari(t)||1))], pasangan=[];
+    for(const h of hari){
+      const a=list.filter(t=>String(t.userId)===pertama && (getTaskHari(t)||1)===h);
+      const b=list.filter(t=>String(t.userId)===target && (getTaskHari(t)||1)===h);
+      if(a.length!==1 || b.length!==1) return;
+      pasangan.push([a[0],b[0]]);
+    }
+    pasangan.forEach(([a,b])=>{
+      const sa=a.slots, sb=b.slots, ma=a.molor||0, mb=b.molor||0, oa=a.molorAsal||'', ob=b.molorAsal||'';
+      a.slots=sb; b.slots=sa; a.molor=mb; b.molor=ma; a.molorAsal=ob; b.molorAsal=oa;
+      [a,b].forEach(t=>{ t.updatedAt=Date.now(); t.updatedBy=currentUserId; kena[String(t.userId)]=t; });
+    });
+    ubah.push(`${formatTaskDate(j.tanggalAcara)} (${j.namaKlien||'Tanpa Nama'}): kini dibuka ${getTaskPerson(pasangan[0][1])}`);
+  });
+  if(!ubah.length) return;
+  saveTasks();
+  Object.keys(kena).forEach(uid=>{
+    if(uid===String(currentUserId)) return;
+    pushNotify({ userIds:[uid] }, { title:'Jadwal tugas disesuaikan', body:`Jam tugas ${getTaskJobLabel(kena[uid])} berubah karena giliran wedding.`, tag:'taskgiliran_'+kena[uid].id, view:'tugas' });
+  });
+  alert('Giliran wedding sesudahnya ikut disesuaikan:\n\n• '+ubah.join('\n• '));
+  refreshView();
 }
 function rtBuatRencana(job,opt){
   const cfg=ROTASI_CFG, k=rtKlasifikasi(job), molor=(opt.molor||0)*60, pool=opt.pool;
@@ -19029,6 +19081,7 @@ function bindTaskFormEvents(scopeEl, onDone){
       saveTasks();
       toast('Perubahan tugas berhasil disimpan');
       onDone();
+      rtRapikanGiliran(job);
       return;
     }
 
@@ -19106,6 +19159,7 @@ function bindTaskFormEvents(scopeEl, onDone){
     toast(baru.length>1 ? `Pembagian tugas berhasil disimpan (${baru.length} tugas)` : 'Pembagian tugas berhasil disimpan');
     taskFormAkunTugas = [];
     onDone();
+    rtRapikanGiliran(job);
   });
 }
 function applyTaskFilters(){
@@ -19142,6 +19196,7 @@ function deleteTask(id){
   toast('Tugas dihapus');
   if(editingTaskId && String(editingTaskId)===String(id)) editingTaskId=null;
   refreshView();
+  rtRapikanGiliran(jobs.find(j=>String(j.id)===String(t.jobId)));
 }
 function bindTaskHandlers(){
   document.getElementById('btnOpenTaskForm')?.addEventListener('click',()=>{
@@ -21806,6 +21861,7 @@ const CHANGELOG = [
     tanggal: '23 Desember 2026',
     items: [
       { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
+      { kategori: 'Peningkatan', teks: 'Giliran wedding ikut disesuaikan otomatis: kalau tugas wedding yang tanggalnya lebih awal disimpan atau dihapus, jam tugas pada wedding sesudahnya yang belum berlangsung ditukar supaya tetap bergantian. Admin diberi tahu job mana yang berubah.' },
     ]
   },
   {
