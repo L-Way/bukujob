@@ -14488,7 +14488,7 @@ function openDateModal(dateIso){
         ${timLainSaya(j).length?`<div class="mj-row"><span>Tim/Freelancer</span><span>${escapeHtml(namaTimLengkap(j, j.timFreelancer)||'-')}</span></div>`:''}
         ${tugasTanggalHtml(j, dateIso)}
         <div class="modal-actions">
-          ${isAdmin() ? `<button type="button" class="btn btn-primary" data-bagi-job="${escapeHtml(j.id)}" data-bagi-tgl="${dateIso}">＋ Bagi Tugas</button>` : ''}
+          ${isAdmin() ? `<button type="button" class="btn btn-primary" data-bagi-job="${escapeHtml(j.id)}" data-bagi-tgl="${dateIso}">${tasks.some(t=>String(t.jobId)===String(j.id))?'Lihat / Ubah Pembagian':'＋ Bagi Tugas'}</button>` : ''}
           <button type="button" class="btn btn-outline" data-open-maps="${j.id}">${ic('map')} Buka di Maps</button>
           <button type="button" class="btn btn-outline" data-nav-job="${j.id}">${ic('pin')} Navigasi Motor</button>
           <button type="button" class="btn btn-outline" data-gcal="${j.id}">${ic('calendar')} Tambah ke Google Calendar</button>
@@ -17839,6 +17839,10 @@ function downloadIcs(jobId){
 /* =========================================================
    PEMBAGIAN TUGAS TIM
 ========================================================= */
+// Videografer bawaan: akun Tim yang username / nama lengkapnya memuat "fahri".
+function akunVideografer(){
+  return taskEligibleAccounts().find(a=>/fahri/i.test(`${a.username||''} ${a.nama_lengkap||''}`)) || null;
+}
 function taskEligibleAccounts(){
   return (akunList||[]).filter(a=>a.role==='tim' && a.disetujui!==false && !a.hanya_chat);
 }
@@ -18419,7 +18423,7 @@ function toggleTaskAkun(cb){
   const username = cb.dataset.taskAkunNama || '';
   if(cb.checked){
     if(!taskFormItem(id)){
-      taskFormAkunTugas.push({userId:id, username, role:'', days:{[taskFormHariAwal]:[taskDefaultSlot()]}});
+      taskFormAkunTugas.push({userId:id, username, role:(akunVideografer() && String(akunVideografer().id)===String(id) && taskFormJob() && layananMediaKey(taskFormJob())!=='foto') ? 'Videografer' : '', days:{[taskFormHariAwal]:[taskDefaultSlot()]}});
     }
   } else {
     taskFormAkunTugas = taskFormAkunTugas.filter(x=>String(x.userId)!==String(id));
@@ -18633,6 +18637,7 @@ function renderTaskJobSectionHtml(){
   const hint = nHari>1
     ? `Job ini berlangsung ${nHari} hari (${tglHariTask(editJob.tanggalAcara)} s/d ${tglHariTask(getJobFinishDate(editJob))}). Atur tiap akun bertugas di hari yang mana.`
     : (editJob ? `Tugas untuk ${tglHariTask(editJob.tanggalAcara)}.` : 'Tanggal ikut tanggal acara job.');
+  const adaLama = !editingTaskId && editJob && taskTersimpan(editJob.id).length>0;
   return `
     <label>Job / Tanggal Acara *</label>
     <div class="task-job-picker" id="taskJobPicker">
@@ -18643,7 +18648,7 @@ function renderTaskJobSectionHtml(){
       <input type="hidden" id="taskJobId" value="${escapeHtml(taskFormEditingJobId||'')}">
       ${taskFormJobDropdownOpen ? `<div class="task-job-dropdown-panel" id="taskJobDropdownPanel" onclick="event.stopPropagation()">${renderTaskJobDropdownPanelHtml()}</div>` : ''}
     </div>
-    <div class="field-hint">${escapeHtml(hint)}</div>
+    <div class="field-hint">${escapeHtml(hint)}${adaLama?' <b>Sudah dibagi: pembagiannya tampil di bawah, ubah lalu simpan.</b>':''}</div>
   `;
 }
 function refreshTaskJobSection(){
@@ -18655,10 +18660,16 @@ function toggleTaskJobDropdown(){
   refreshTaskJobSection();
 }
 function selectTaskJob(jobId){
-  if(String(jobId)!==String(taskFormEditingJobId)) taskFormHariAwal = 1;
+  const gantiJob = String(jobId)!==String(taskFormEditingJobId);
+  if(gantiJob) taskFormHariAwal = 1;
   taskFormEditingJobId = jobId;
   taskFormJobDropdownOpen = false;
   refreshTaskJobSection();
+  if(gantiJob && !editingTaskId){
+    muatPembagian(jobId);
+    const ket = document.getElementById('taskNote'); if(ket) ket.value = taskFormKetAwal;
+    const info = document.getElementById('taskAutoInfo'); if(info) info.innerHTML = '';
+  }
   syncTaskFormHariWithJob(); // job baru bisa punya lama hari berbeda -> sesuaikan hari tiap akun
 }
 // Menyalakan/mematikan daftar job yang sudah lewat DI DALAM panel yang sama, tanpa
@@ -18858,6 +18869,8 @@ function rtBuatRencana(job,opt){
     return {jumlah:segmen.length, dibelah};
   };
   const pilihRole=(daftar)=>{
+    const fahri=akunVideografer(), fid=fahri?String(fahri.id):'';
+    if(daftar.includes(fid)){ daftar.forEach(id=>{ role[id]=id===fid?'Videografer':'Fotografer'; }); return; }
     const urut=daftar.slice().sort((a,b)=>((info[a].vid-info[a].foto)-(info[b].vid-info[b].foto))||tie(a,b));
     const nVid=Math.floor(urut.length/2);
     urut.forEach((id,i)=>{ role[id]=i<nVid?'Videografer':'Fotografer'; });
@@ -19017,6 +19030,33 @@ function jalankanBagiOtomatis(){
   const info=document.getElementById('taskAutoInfo'); if(info) info.innerHTML=rtInfoHtml(plan);
 }
 
+let taskFormKetAwal = '';   // isi Keterangan saat pembagian lama dimuat
+// Tugas job ini milik akun yang tampil di form (akun lain tidak ikut diubah).
+function taskTersimpan(jobId){
+  const ids = new Set(taskEligibleAccounts().map(a=>String(a.id)));
+  return tasks.filter(t=>String(t.jobId)===String(jobId) && ids.has(String(t.userId)));
+}
+function muatPembagian(jobId){
+  taskFormAkunTugas = []; taskFormKetAwal = '';
+  const job = jobs.find(j=>String(j.id)===String(jobId));
+  if(!job) return;
+  const durasi = Math.max(1, getJobDurasiHari(job));
+  const lama = taskTersimpan(job.id);
+  lama.forEach(t=>{
+    const h = Math.min(Math.max(getTaskHari(t)||1, 1), durasi);
+    let it = taskFormItem(t.userId);
+    if(!it){ it = {userId:t.userId, username:getTaskPerson(t), role:t.role||'', roleAwal:t.role||'', roleHari:{}, days:{}}; taskFormAkunTugas.push(it); }
+    it.roleHari[h] = t.role||'';
+    it.days[h] = (it.days[h]||[]).concat(getTaskSlots(t).map(x=>({mulai:x.mulai, selesai:x.selesai})));
+  });
+  const ket = [...new Set(lama.map(t=>t.keterangan||''))];
+  taskFormKetAwal = ket.length===1 ? ket[0] : '';
+  const fahri = akunVideografer();
+  if(!lama.length && fahri && layananMediaKey(job)!=='foto'){
+    taskFormAkunTugas.push({userId:fahri.id, username:fahri.username, role:'Videografer', days:{[taskFormHariAwal]:[taskDefaultSlot()]}});
+  }
+}
+
 function buildTaskFormHtml(editTask, awal){
   const people = taskEligibleAccounts();
   const editSlots = editTask ? getTaskSlots(editTask) : [];
@@ -19024,6 +19064,7 @@ function buildTaskFormHtml(editTask, awal){
   const jobAwal = (!editTask && awal) ? jobs.find(j=>String(j.id)===String(awal.jobId)) : null;
   taskFormEditingJobId = editTask ? editTask.jobId : (jobAwal ? jobAwal.id : null);
   taskFormHariAwal = jobAwal ? Math.max(1, getJobDateRange(jobAwal).indexOf(awal.tanggal)+1) : 1;
+  if(jobAwal) muatPembagian(jobAwal.id);
   taskFormEditHari = editTask ? String(getTaskHari(editTask)) : '1';
   taskFormJobDropdownOpen = false;
   // Kalau job milik tugas yang sedang diedit sudah lewat, otomatis nyalakan status
@@ -19077,7 +19118,7 @@ function buildTaskFormHtml(editTask, awal){
       <div class="full" id="taskCoverageBox">${renderTaskCoverageHtml()}</div>
       <div class="full">
         <label>Keterangan</label>
-        <textarea id="taskNote" rows="4" placeholder="Contoh: Foto akad, ambil detail dekorasi, backup file setelah acara...">${escapeHtml(editTask?.keterangan||'')}</textarea>
+        <textarea id="taskNote" rows="4" placeholder="Contoh: Foto akad, ambil detail dekorasi, backup file setelah acara...">${escapeHtml(editTask?(editTask.keterangan||''):taskFormKetAwal)}</textarea>
       </div>
       <div class="full">
         <div class="task-form-note">${ic('pin')} Tim hanya lihat tugas sendiri.</div>
@@ -19094,8 +19135,10 @@ function buildTaskFormHtml(editTask, awal){
    terpisah dari #app, jadi auto-refresh cloud tiap 20 detik di menu Pembagian
    Tugas (yang hanya me-render ulang #app) tidak akan menutup atau mereset
    isian yang sedang diketik Admin di sini. */
-function openTaskFormModal(taskId, awal){
+async function openTaskFormModal(taskId, awal){
   if(!isAdmin()){ alert('Hanya Admin yang bisa membagi tugas.'); return; }
+  if(!akunSudahMuat){ toast('Memuat akun Tim…'); await pullAkunFromCloud(); }
+  await tugasTarikSenyap();
   editingTaskId = taskId || null;
   const editTask = editingTaskId ? tasks.find(x=>String(x.id)===String(editingTaskId)) : null;
   if(taskId && !editTask){ alert('Tugas tidak ditemukan (mungkin sudah dihapus).'); editingTaskId=null; return; }
@@ -19246,11 +19289,24 @@ function bindTaskFormEvents(scopeEl, onDone){
       }
     }
 
-    // Peringatan (bukan larangan): dobel tugas, jam bentrok dengan job lain, hari tanpa petugas.
-    const warnings = [];
+    // Cocokkan isian form dengan pembagian yang sudah tersimpan (per akun per hari).
+    const lama = taskTersimpan(job.id);
+    const ketBerubah = keterangan !== taskFormKetAwal.trim();
+    const dipakai = new Set(), rencana = [];
     baru.forEach(b=>{
-      const dobel = tasks.filter(x=>String(x.jobId)===String(job.id) && String(x.userId)===String(b.item.userId) && taskCoversDate(x, b.tanggal));
-      if(dobel.length) warnings.push(`${b.item.username} sudah punya tugas di job ini${warnLabel(b.hari)}.`);
+      const sama = lama.filter(x=>!dipakai.has(x) && String(x.userId)===String(b.item.userId) && Math.min(Math.max(getTaskHari(x)||1,1),durasi)===b.hari);
+      const role = (b.item.role===b.item.roleAwal && b.item.roleHari && b.item.roleHari[b.hari]) || b.item.role;
+      const jam = list => JSON.stringify(list.map(s=>s.mulai+'-'+s.selesai));
+      const utuh = sama.length && !ketBerubah && sama.every(x=>x.role===role) && jam(sama.flatMap(x=>getTaskSlots(x)))===jam(b.slots);
+      (utuh ? sama : sama.slice(0,1)).forEach(x=>dipakai.add(x));
+      rencana.push({...b, role, t:sama[0]||null, utuh});
+    });
+    const buang = lama.filter(x=>!dipakai.has(x));
+
+    // Peringatan (bukan larangan): jam bentrok dengan job lain, hari tanpa petugas, tugas yang akan dihapus.
+    const warnings = [];
+    buang.forEach(x=>warnings.push(`Tugas ${getTaskPerson(x)} (${formatTaskDate(getTaskDate(x))}) akan dihapus.`));
+    rencana.forEach(b=>{
       findTaskConflicts(b.item.userId, b.tanggal, b.slots, null).filter(c=>String(c.jobId)!==String(job.id)).forEach(c=>{
         warnings.push(`${b.item.username} bentrok jam dengan tugas di ${getTaskJobLabel(c)} (${fmtSlotsLabel(getTaskSlots(c))})${warnLabel(b.hari)}.`);
       });
@@ -19259,43 +19315,45 @@ function bindTaskFormEvents(scopeEl, onDone){
       for(let h=1; h<=durasi; h++){
         const iso = tglHari(h);
         const adaBaru = baru.some(b=>b.hari===h);
-        const adaLama = tasks.some(x=>String(x.jobId)===String(job.id) && taskCoversDate(x, iso));
-        if(!adaBaru && !adaLama) warnings.push(`Hari ${h} (${formatTaskDate(iso)}) belum ada yang bertugas.`);
+        const adaLain = tasks.some(x=>String(x.jobId)===String(job.id) && !lama.includes(x) && taskCoversDate(x, iso));
+        if(!adaBaru && !adaLain) warnings.push(`Hari ${h} (${formatTaskDate(iso)}) belum ada yang bertugas.`);
       }
     }
     if(warnings.length && !confirm('Periksa dulu:\n\n• '+warnings.join('\n• ')+'\n\nTetap simpan pembagian tugas ini?')) return;
 
-    const pushSince = Date.now();
-    baru.forEach(b=>{
+    const sekarang = Date.now(), kabar = {};
+    const tandai = (uid,jenis,t)=>{ const k=String(uid); if(!kabar[k] || jenis==='baru') kabar[k]={jenis,t}; };
+    const orangLama = new Set(lama.map(x=>String(x.userId)));
+    rencana.forEach(b=>{
+      if(b.utuh) return;
       const akun=taskEligibleAccounts().find(a=>String(a.id)===String(b.item.userId));
       if(!akun) return;
-      tasks.push({
-        id:'task_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
-        userId:akun.id, username:akun.username, role:b.item.role,
-        jobId:job.id, jobName:job.namaKlien||'Tanpa Nama', tanggal:b.tanggal, hari:b.hari,
-        slots:b.slots.map(sl=>({mulai:sl.mulai, selesai:sl.selesai})), keterangan, status:'Belum',
-        createdAt:Date.now(), createdBy:currentUserId
-      });
+      const slots=b.slots.map(sl=>({mulai:sl.mulai, selesai:sl.selesai}));
+      let t=b.t;
+      if(t){
+        t.role=b.role; t.slots=slots; t.molor=0; t.molorAsal='';
+        if(!(getTaskHari(t)===0 && Object.keys(b.item.days).join()==='1')){ t.hari=b.hari; t.tanggal=b.tanggal; }
+        if(ketBerubah) t.keterangan=keterangan;
+        if(t.autoCompleted && !t.manualStatusSet){ const dl=getTaskDeadline(t); if(dl && new Date()<dl){ t.status='Belum'; t.autoCompleted=false; } }
+        t.updatedAt=sekarang; t.updatedBy=currentUserId;
+        tandai(akun.id,'ubah',t);
+      } else {
+        t={ id:'task_'+sekarang+'_'+Math.random().toString(36).slice(2,8), userId:akun.id, username:akun.username, role:b.role,
+          jobId:job.id, jobName:job.namaKlien||'Tanpa Nama', tanggal:b.tanggal, hari:b.hari, slots, keterangan, status:'Belum', createdAt:sekarang, createdBy:currentUserId };
+        tasks.push(t);
+        tandai(akun.id, orangLama.has(String(akun.id))?'ubah':'baru', t);
+      }
     });
+    buang.forEach(x=>tandai(x.userId, baru.some(b=>String(b.item.userId)===String(x.userId))?'ubah':'batal', x));
+    tasks = tasks.filter(x=>!buang.includes(x));
     saveTasks();
-    // Satu notifikasi per akun (walau akun itu dapat tugas di beberapa hari sekaligus).
-    const perAkun = {};
-    tasks.filter(t=>t.createdAt>=pushSince && String(t.createdBy)===String(currentUserId) && String(t.userId)!==String(currentUserId)).forEach(t=>{
-      (perAkun[String(t.userId)] = perAkun[String(t.userId)] || []).push(t);
+    const judul={baru:'Tugas baru', ubah:'Jadwal tugas diubah', batal:'Tugas dibatalkan'};
+    Object.keys(kabar).forEach(uid=>{
+      if(uid===String(currentUserId)) return;
+      const {jenis,t}=kabar[uid];
+      pushNotify({ userIds:[uid] }, { title:`${judul[jenis]}: ${getTaskJobLabel(t)}`, body:formatTaskDate(getTaskDate(t)), tag:'tasktim_'+job.id+'_'+uid, view:'tugas' });
     });
-    Object.keys(perAkun).forEach(uid=>{
-      const list = perAkun[uid].sort((x,y)=>(getTaskDate(x)||'').localeCompare(getTaskDate(y)||''));
-      const t0 = list[0];
-      const s0 = Array.isArray(t0.slots) && t0.slots[0] ? t0.slots[0] : null;
-      const body = list.length>1
-        ? [`${list.length} hari: ${list.map(t=>formatTaskDate(getTaskDate(t))).join(', ')}`, t0.role || ''].filter(Boolean).join(' • ')
-        : [formatTaskDate(getTaskDate(t0)), s0 ? `${s0.mulai}–${s0.selesai}` : '', t0.role || ''].filter(Boolean).join(' • ');
-      pushNotify({ userIds:[uid] }, {
-        title: `Tugas baru: ${getTaskJobLabel(t0)}`,
-        body, tag: 'tasknew_' + t0.id, view: 'tugas'
-      });
-    });
-    toast(baru.length>1 ? `Pembagian tugas berhasil disimpan (${baru.length} tugas)` : 'Pembagian tugas berhasil disimpan');
+    toast('Pembagian tugas berhasil disimpan');
     taskFormAkunTugas = [];
     onDone();
     rtRapikanGiliran(job);
@@ -22000,6 +22058,9 @@ const CHANGELOG = [
     version: '1.40.4',
     tanggal: '23 Desember 2026',
     items: [
+      { kategori: 'Fitur', teks: 'Job yang sudah dibagi kini langsung menampilkan pembagiannya saat dipilih, dan bisa diubah tanpa membuat tugas dobel.' },
+      { kategori: 'Peningkatan', teks: 'Untuk job dengan video, Videografer otomatis diberikan ke Fahri. Tampilan Bagi Tugas juga dirapikan.' },
+      { kategori: 'Perbaikan', teks: 'Membagi tugas dari Kalender tidak lagi menampilkan \'Belum ada akun Tim\' padahal akunnya ada.' },
       { kategori: 'Fitur', teks: 'Di Kalender, ketuk tanggal yang ada job untuk melihat petugasnya dan langsung membagi tugas untuk tanggal itu (Admin).' },
       { kategori: 'Peningkatan', teks: 'Pilihan job saat membagi tugas kini menampilkan nama hari.' },
       { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
@@ -23488,7 +23549,7 @@ document.addEventListener('click', (e)=>{
   const dayBtn = e.target.closest('.cp-daynum.has-job');
   if(dayBtn){
     openDateModal(dayBtn.dataset.calDate);
-    if(isAdmin()) tugasTarikSenyap();   // ambil data tugas terbaru sebelum membagi
+    if(isAdmin()){ tugasTarikSenyap(); if(!akunSudahMuat) pullAkunFromCloud(); }   // siapkan data sebelum membagi
     return;
   }
 
@@ -29995,5 +30056,11 @@ body.nv-open{overflow:hidden}
 @media(min-width:900px){ .nv-ov{max-width:520px; margin:0 auto; border-left:1px solid #efe2a8; border-right:1px solid #efe2a8} }
 </style>
 
+<style id="kmRapiBagiTugas">
+#taskForm{margin-top:14px;}
+#taskForm .task-job-picker-btn{height:auto; min-height:44px; gap:8px;}
+#taskForm .task-job-picker-btn > span:first-child{white-space:normal; line-height:1.4;}
+.task-auto-box .ta-chips > :not(.task-auto-chip){grid-column:1/-1;}
+</style>
 </body>
 </html>
