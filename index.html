@@ -18597,6 +18597,30 @@ function rtKurang(rentang, potong){
   });
   return sisa.filter(r=>r[1]>r[0]);
 }
+/* Wedding foto: siapa yang membuka jadwal (jam paling awal) di tiap job wedding lain, sampai tanggal job ini.
+   Hanya dari tugas yang sudah disimpan. Hasil: { userId: {kunci, tgl} } berisi giliran pertama TERAKHIR tiap orang. */
+function rtGiliranPertama(job){
+  const tim=new Set((taskEligibleAccounts()||[]).map(a=>String(a.id))), perJob={}, hasil={};
+  (tasks||[]).forEach(t=>{
+    if(!t.jobId || String(t.jobId)===String(job.id) || !tim.has(String(t.userId))) return;
+    (perJob[String(t.jobId)]=perJob[String(t.jobId)]||[]).push(t);
+  });
+  Object.keys(perJob).forEach(jid=>{
+    const j=(jobs||[]).find(x=>String(x.id)===jid); if(!j) return;
+    const kk=rtKlasifikasi(j), list=perJob[jid], tgl=String(j.tanggalAcara||'');
+    if(kk.tipe!=='wedding' || kk.video || list.some(t=>t.role==='Videografer')) return;
+    if(!tgl || (job.tanggalAcara && tgl>String(job.tanggalAcara))) return;
+    let awal=Infinity, siapa=[];
+    list.forEach(t=>getTaskSlots(t).forEach(sl=>{
+      const a=(Math.max(1,getTaskHari(t)||1)-1)*1440+rtMin(sl.mulai), id=String(t.userId);
+      if(a<awal){ awal=a; siapa=[id]; } else if(a===awal && !siapa.includes(id)) siapa.push(id);
+    }));
+    if(siapa.length!==1) return; // mulai berbarengan: tidak ada yang "pertama"
+    const kunci=tgl+'|'+String(Math.max(0,...list.map(t=>Number(t.createdAt)||0))).padStart(16,'0');
+    if(!hasil[siapa[0]] || kunci>hasil[siapa[0]].kunci) hasil[siapa[0]]={kunci, tgl};
+  });
+  return hasil;
+}
 function rtBuatRencana(job,opt){
   const cfg=ROTASI_CFG, k=rtKlasifikasi(job), molor=(opt.molor||0)*60, pool=opt.pool;
   if(!pool.length) return {error:'Belum ada anggota tim yang tersedia untuk dibagi.'};
@@ -18615,6 +18639,17 @@ function rtBuatRencana(job,opt){
   };
   const pilih=excl=>{ let c=ids.filter(x=>x!==excl); if(!c.length) c=ids.slice(); return c.sort(tie)[0]; };
   const tambah=(id,a,b)=>{ abs[id].push([a,b]); tot[id]+=(b-a)/60; };
+  /* Wedding foto: urutan giliran diputar antar job. Yang paling lama tidak membuka jadwal
+     (atau belum pernah) dapat giliran pertama. Total jam hanya dipakai kalau sama-sama belum pernah. */
+  let urutWedding=null, giliran='';
+  if(k.tipe==='wedding' && !k.video && ids.length>1){
+    const g=rtGiliranPertama(job), kunci=id=>g[id]?g[id].kunci:'';
+    urutWedding=ids.slice().sort((a,b)=>kunci(a).localeCompare(kunci(b))||tie(a,b));
+    const akhir=Object.keys(g).sort((a,b)=>g[b].kunci.localeCompare(g[a].kunci))[0];
+    const namaAkun=id=>((taskEligibleAccounts()||[]).find(x=>String(x.id)===id)||{}).username||id;
+    giliran=`Giliran pertama: ${nama(urutWedding[0])}.`+(akhir?` Wedding sebelumnya (${formatTaskDate(g[akhir].tgl)}) dibuka oleh ${namaAkun(akhir)}.`:' Belum ada riwayat wedding sebelumnya.');
+  }
+  const dulu=(a,b)=>urutWedding?urutWedding.indexOf(a)-urutWedding.indexOf(b):tie(a,b);
   /* Giliran: semua yang dicentang pasti kebagian. Slot diberikan ke yang jamnya paling sedikit DI JOB INI
      (kalau sama, yang total jam terkumpulnya lebih sedikit duluan), dan tidak dua slot berturut-turut
      untuk orang yang sama. Kalau orangnya lebih banyak daripada slot, slot terpanjang dibagi dua. */
@@ -18629,7 +18664,7 @@ function rtBuatRencana(job,opt){
     let prev=null;
     segmen.forEach(([a,b])=>{
       let c=ids.filter(x=>x!==prev); if(!c.length) c=ids.slice();
-      const id=c.sort((x,y)=>(jamJob[x]-jamJob[y])||tie(x,y))[0];
+      const id=c.sort((x,y)=>(jamJob[x]-jamJob[y])||dulu(x,y))[0];
       jamJob[id]+=b-a; tambah(id,a,b); prev=id;
     });
     return {jumlah:segmen.length, dibelah};
@@ -18654,7 +18689,7 @@ function rtBuatRencana(job,opt){
     }
     const hasil=bagiGiliran(seg);
     ids.forEach(id=>{ role[id]='Fotografer'; });
-    notes.push(`${labelJenis}: ${base.length} slot per hari sesuai Aturan, dibagi bergantian ke ${ids.length} anggota yang dicentang. Yang total jamnya paling sedikit mendapat giliran pertama.${hasil.dibelah?' Slot lebih sedikit daripada orangnya, jadi slot terpanjang dibagi dua.':''}${sebutMolor}`);
+    notes.push(`${labelJenis}: ${base.length} slot per hari sesuai Aturan, dibagi bergantian ke ${ids.length} anggota yang dicentang. ${urutWedding?'Giliran pertama diputar tiap job wedding, bukan dilihat dari total jam.':'Yang total jamnya paling sedikit mendapat giliran pertama.'}${hasil.dibelah?' Slot lebih sedikit daripada orangnya, jadi slot terpanjang dibagi dua.':''}${sebutMolor}`);
   } else if(!k.video && k.tipe==='mg2'){
     // Margondang 2 Hari, foto saja: shift bergantian sepanjang rentang
     const mulai=rtMin(cfg.mg2Mulai), akhir=Math.min(k.durasi*1440,(k.durasi-1)*1440+rtMin(cfg.mg2Selesai)+molor);
@@ -18713,7 +18748,7 @@ function rtBuatRencana(job,opt){
     items.push({userId:akun.id, username:akun.username, role:role[id]||'Fotografer', days});
   });
   if(items.length<ids.length) warn.push('Ada anggota yang belum kebagian karena slotnya terlalu pendek untuk dibagi lagi.');
-  return {items, notes, warn, ringkas, jendela:cfg.jendelaHari};
+  return {giliran, items, notes, warn, ringkas, jendela:cfg.jendelaHari};
 }
 function rtInfoHtml(p){
   const maks=Math.max(1,...p.ringkas.map(r=>r.lama+r.tambah));
@@ -18725,6 +18760,7 @@ function rtInfoHtml(p){
     </div>`).join('');
   return `<div class="task-auto-res">
     <div class="task-auto-ok">${ic('check-circle')}<span>Usulan sudah terisi di daftar bawah. Periksa, lalu simpan.</span></div>
+    ${p.giliran?`<div class="ta-giliran">${ic('clock')}<span>${escapeHtml(p.giliran)}</span></div>`:''}
     ${p.warn.length?`<ul class="task-auto-notes">${p.warn.map(n=>`<li class="warn">${escapeHtml(n)}</li>`).join('')}</ul>`:''}
     <div class="ta-list">${kartu}</div>
     <details class="ta-cara"><summary>Cara pembagiannya</summary>
@@ -21759,12 +21795,19 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.40.3'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.40.4'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.40.4',
+    tanggal: '23 Desember 2026',
+    items: [
+      { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
+    ]
+  },
   {
     version: '1.40.3',
     tanggal: '22 Desember 2026',
@@ -29603,6 +29646,8 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 .izin-form{padding:12px; border:1.5px dashed #e8d58a; border-radius:14px; background:#fffbe9}
 .izin-form-judul{display:flex; align-items:center; gap:6px; font-weight:800; font-size:13.5px; margin-bottom:8px}
 .izin-form-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px}
+.ta-giliran{display:flex; align-items:flex-start; gap:8px; margin-top:8px; padding:8px 11px; border-radius:12px; background:#fff1b8; font-size:12.5px; font-weight:700; line-height:1.45}
+.ta-giliran svg{width:16px; height:16px; flex:none; margin-top:1px}
 .ta-cara{margin-top:10px} .ta-cara summary{cursor:pointer; font-size:13px; font-weight:700; color:var(--ink-soft); padding:4px 0}
 .task-auto-res{margin-top:12px; padding-top:12px; border-top:1px dashed #e8d58a}
 .task-auto-ok{display:flex; gap:8px; align-items:flex-start; font-weight:700; font-size:13px; color:#2f7a3f}
