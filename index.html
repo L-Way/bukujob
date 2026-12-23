@@ -13488,6 +13488,12 @@ function monthKeyLabel(key){
 
 const CPB_FORMAT_KEY = 'kaoneMotret_formatSalinBulan_v1';
 const CPB_FORMAT_DEFAULT = {
+  pembuka: '',
+  bulan: '*JOB {BULAN}*\n{items}',
+  item: '> {tgl2} - {ringkas}',
+};
+// Bawaan bergaya kartu (sebelum versi ringkas): kalau masih persis ini, otomatis diganti ke bawaan baru.
+const CPB_FORMAT_DEFAULT_LAMA3 = {
   pembuka: '📸 *KAONE MOTRET*',
   bulan: '_Daftar Job · {bulan}_\n━━━━━━━━━━━━━━━\n\n{items}\n\n━━━━━━━━━━━━━━━\nTotal *{total} job*',
   item: '*{no}.* 🗓 *{tglLengkap}* · {hari}\n🎬 {acara} · {layanan}\n📍 {desa}{timBaris}',
@@ -13508,12 +13514,12 @@ const CPB_FORMAT_DEFAULT_LAMA = {
 function normCpbFormat(obj){
   const r = normCpbFormatRaw(obj);
   const sama = L => r.pembuka===L.pembuka && r.bulan===L.bulan && r.item===L.item;
-  return (sama(CPB_FORMAT_DEFAULT_LAMA) || sama(CPB_FORMAT_DEFAULT_LAMA2)) ? {...CPB_FORMAT_DEFAULT} : r;
+  return (sama(CPB_FORMAT_DEFAULT_LAMA) || sama(CPB_FORMAT_DEFAULT_LAMA2) || sama(CPB_FORMAT_DEFAULT_LAMA3)) ? {...CPB_FORMAT_DEFAULT} : r;
 }
 function normCpbFormatRaw(obj){
   const o = obj && typeof obj==='object' ? obj : {};
   return {
-    pembuka: (typeof o.pembuka==='string' && o.pembuka.trim()) ? o.pembuka : CPB_FORMAT_DEFAULT.pembuka,
+    pembuka: typeof o.pembuka==='string' ? o.pembuka : CPB_FORMAT_DEFAULT.pembuka, // boleh dikosongkan
     bulan: (typeof o.bulan==='string' && o.bulan.trim()) ? o.bulan : CPB_FORMAT_DEFAULT.bulan,
     item: (typeof o.item==='string' && o.item.trim()) ? o.item : CPB_FORMAT_DEFAULT.item,
   };
@@ -13529,6 +13535,30 @@ function saveCpbFormat(fmt){
   CPB_FORMAT = normCpbFormat(fmt);
   try{ localStorage.setItem(CPB_FORMAT_KEY, JSON.stringify(CPB_FORMAT)); }catch(_){}
   pushToCloud();
+}
+/* Satu baris ringkas seperti daftar di grup WhatsApp: "Sosopan (Mangayun, Foto & Video)", "Wisuda Akbid" */
+const SEBUTAN_SALIN={'Wedding':'Marbagas','Mangayun/Aqiqah':'Mangayun','Margondang 1 Hari':'Margondang','Margondang 2 Hari':'Margondang'};
+function ringkasJobSalin(j){
+  const jenis = j.jenisAcara==='Lainnya' ? (j.jenisAcaraLain||'Lainnya') : (j.jenisAcara||'');
+  const sebut = SEBUTAN_SALIN[jenis] || jenis;
+  const desa = String(desaDisplay(j)||'').replace(/^-$/,'').trim();
+  const video = layananMediaKey(j)!=='foto' ? 'Foto & Video' : '';
+  // Admin tidak ikut (centang "Saya ikut job ini" dilepas): tulis siapa yang memegang job, mis. "by Fahri"
+  const oleh = j.adminTidakIkut ? timSalin(j) : '';
+  const by = oleh ? 'by '+oleh : '';
+  if(jenis==='Wisuda'){
+    const ket = [video, by].filter(Boolean).join(' - ');
+    return ['Wisuda', desa].filter(Boolean).join(' ') + (ket?` (${ket})`:'');
+  }
+  const dalam = [[sebut, video].filter(Boolean).join(', '), by].filter(Boolean).join(' - ');
+  return desa ? (dalam?`${desa} (${dalam})`:desa) : (dalam||'-');
+}
+/* Tim dari kolom Tim/Freelancer; kalau kosong, dari pembagian tugas job itu */
+function timSalin(j){
+  const isian = formatNamaTim(j.timFreelancer);
+  if(isian) return isian;
+  const nama = (tasks||[]).filter(t=>String(t.jobId)===String(j.id) && String(t.userId)!==String(currentUserId)).map(t=>getTaskPerson(t)).filter(Boolean);
+  return formatNamaTim([...new Set(nama)].join(', '));
 }
 function buildMonthlyCopyText(selectedKeys){
   const fmt = CPB_FORMAT;
@@ -13562,20 +13592,24 @@ function buildMonthlyCopyText(selectedKeys){
       const noUrut = getJobNo(j.id);
       const timBaris = tim ? `\n👥 ${tim}` : '';
       const layanan = layananMediaLabel(j); // Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic
-      const itemMap = {no:noUrut, tanggal:tglLabel, tglLengkap, hari:namaHari, desa, acara:jenis, layanan, tim, timLine, timBaris};
+      const dua = n=>String(n).padStart(2,'0');
+      const tgl2 = isoAwal===isoAkhir ? dua(tglAwal)
+        : (isoAwal.slice(0,7)===isoAkhir.slice(0,7) ? `${dua(tglAwal)}-${dua(tglAkhir)}` : `${dua(tglAwal)} ${blnAwal}-${dua(tglAkhir)} ${blnAkhir}`);
+      const ringkas = ringkasJobSalin(j);
+      const itemMap = {tgl2, ringkas, no:noUrut, tanggal:tglLabel, tglLengkap, hari:namaHari, desa, acara:jenis, layanan, tim, timLine, timBaris};
       return fmt.item.replace(/\{(\w+)\}/g,(m,k)=>k in itemMap?itemMap[k]:m);
     });
 
     const bulanMap = {
       BULAN: monthKeyLabel(key).toUpperCase(),
       bulan: monthKeyLabel(key),
-      items: items.length ? items.join('\n\n') : '(Belum ada job di bulan ini)',
+      items: items.length ? items.join(fmt.item.startsWith('>') ? '\n' : '\n\n') : '(Belum ada job di bulan ini)',
       total: monthJobs.length,
     };
     return fmt.bulan.replace(/\{(\w+)\}/g,(m,k)=>k in bulanMap?String(bulanMap[k]):m);
   });
 
-  return [fmt.pembuka, '', blocks.join('\n\n')].join('\n');
+  return [fmt.pembuka.trim(), blocks.join('\n\n')].filter(Boolean).join('\n\n');
 }
 // Ubah teks mentah (tanda *bold* dan baris berawalan "> ") menjadi HTML yang
 // tampilannya meniru cara WhatsApp BENAR-BENAR merender pesan setelah terkirim:
@@ -13666,7 +13700,7 @@ function openCopyPerBulanModal(){
 
       <label style="font-size:12.5px;font-weight:600;margin-top:10px;display:block;">Format per Job</label>
       <textarea id="cpbFmtItem" rows="3" style="width:100%;font-size:12.5px;font-family:monospace;margin-top:4px;">${escapeHtml(CPB_FORMAT.item)}</textarea>
-      <div class="field-hint" style="margin-top:4px;">Kode: {no} {tanggal} {tglLengkap} {hari} {desa} {acara} {layanan} {tim} {timLine} {timBaris}. {tglLengkap} = tanggal + nama bulan (mis. 10–11 Okt). {layanan} = Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic. {timLine} dan {timBaris} otomatis kosong kalau Tim/Freelancer belum diisi.</div>
+      <div class="field-hint" style="margin-top:4px;">Kode: {tgl2} {ringkas} {no} {tanggal} {tglLengkap} {hari} {desa} {acara} {layanan} {tim} {timLine} {timBaris}. {tglLengkap} = tanggal + nama bulan (mis. 10–11 Okt). {layanan} = Foto, Foto + Video, Foto + Cinematic, atau Foto + Video + Cinematic. {timLine} dan {timBaris} otomatis kosong kalau Tim/Freelancer belum diisi.</div>
 
       <div class="form-actions" style="justify-content:flex-start;margin-top:10px;">
         <button type="button" class="btn btn-primary" id="cpbFmtSave">Simpan Format</button>
@@ -21950,6 +21984,7 @@ const CHANGELOG = [
       { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
       { kategori: 'Peningkatan', teks: 'Giliran wedding ikut disesuaikan otomatis: kalau tugas wedding yang tanggalnya lebih awal disimpan atau dihapus, jam tugas pada wedding sesudahnya yang belum berlangsung ditukar supaya tetap bergantian. Admin diberi tahu job mana yang berubah.' },
       { kategori: 'Fitur', teks: 'Tombol "Ubah Tim" di rincian tugas (Admin, untuk job yang belum lewat): centang siapa yang ikut, lihat pratinjau jamnya, lalu simpan. Tugas lama otomatis diganti, anggota diberi tahu, dan giliran wedding sesudahnya ikut disesuaikan.' },
+      { kategori: 'Perubahan', teks: 'Salin Daftar Job per Bulan kembali ke gaya ringkas: judul bulan tebal, lalu satu baris per job (tanggal - desa dan jenis acara). Kalau Anda tidak ikut di suatu job, otomatis ditambah "by" nama tim yang memegangnya. Format buatan sendiri yang sudah disimpan tidak diubah.' },
     ]
   },
   {
