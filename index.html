@@ -13899,7 +13899,7 @@ function viewKalender(){
     </div>
 
     <div class="info-box">
-      ${ic('bulb')} Klik tanggal untuk lihat detail job.
+      ${ic('bulb')} Klik tanggal yang ditandai untuk lihat detail job dan bagi tugas.
     </div>
     </div>
     </div>
@@ -14455,6 +14455,13 @@ function setupCalendarSwipe(){
 
 
 /* ---------- Modal detail tanggal / job ---------- */
+// Daftar petugas job ini pada tanggal yang diketuk (akun Tim hanya melihat tugasnya sendiri).
+function tugasTanggalHtml(j, iso){
+  const list = tasks.filter(t=>String(t.jobId)===String(j.id) && taskCoversDate(t, iso)
+    && (isAdmin() || String(t.userId)===String(currentUserId)));
+  const rows = list.map(t=>`<div class="mj-row"><span>${escapeHtml(getTaskPerson(t))} · ${escapeHtml(t.role||'-')}</span><span>${escapeHtml(fmtSlotsLabel(getTaskSlots(t)))}</span></div>`).join('');
+  return `<div style="font-weight:700;font-size:13px;margin-top:10px;">Petugas tanggal ini</div>${rows || '<div style="font-size:12.5px;color:var(--ink-soft);">Belum ada tugas.</div>'}`;
+}
 function openDateModal(dateIso){
   // Pakai isJobOnDate (bukan cocok persis dengan tanggalAcara) supaya klik di hari
   // kedua/ketiga dst dari job berdurasi >1 hari tetap menampilkan detail job itu.
@@ -14463,7 +14470,7 @@ function openDateModal(dateIso){
   modalDateJobs = list;
   showModal(`
     <button class="close-x" id="closeModal">${ic('close')}</button>
-    <h3>${fmtTgl(dateIso)}</h3>
+    <h3>${escapeHtml(namaHariID(new Date(dateIso+'T00:00:00')))}, ${fmtTgl(dateIso)}</h3>
     <div style="font-size:12.5px;color:var(--ink-soft);">${list.length} job pada tanggal ini</div>
     ${list.map(j=>`
       <div class="modal-job">
@@ -14479,7 +14486,9 @@ function openDateModal(dateIso){
         <div class="mj-row"><span>Vendor</span><span>${escapeHtml(vendorDisplay(j))}</span></div>
         ${(j.perjalanan&&j.perjalanan.length)?(()=>{ const q=j.perjalanan[j.perjalanan.length-1]; return `<div class="mj-row"><span>Perjalanan</span><span style="text-align:right;">${String(q.jarakKm).replace('.',',')} km · ${q.durMenit} mnt · rata-rata ${Math.round(q.rataKmj)} km/j</span></div>`; })():''}
         ${timLainSaya(j).length?`<div class="mj-row"><span>Tim/Freelancer</span><span>${escapeHtml(namaTimLengkap(j, j.timFreelancer)||'-')}</span></div>`:''}
+        ${tugasTanggalHtml(j, dateIso)}
         <div class="modal-actions">
+          ${isAdmin() ? `<button type="button" class="btn btn-primary" data-bagi-job="${escapeHtml(j.id)}" data-bagi-tgl="${dateIso}">＋ Bagi Tugas</button>` : ''}
           <button type="button" class="btn btn-outline" data-open-maps="${j.id}">${ic('map')} Buka di Maps</button>
           <button type="button" class="btn btn-outline" data-nav-job="${j.id}">${ic('pin')} Navigasi Motor</button>
           <button type="button" class="btn btn-outline" data-gcal="${j.id}">${ic('calendar')} Tambah ke Google Calendar</button>
@@ -18330,6 +18339,7 @@ function viewTugas(){
    akun/role/jam saja). Tiap akun Tim yang dicentang punya entri sendiri, sehingga role
    dan jam kerjanya bisa diatur berbeda-beda per akun. */
 let taskFormAkunTugas = []; // [{userId, username, role, days:{1:[{mulai,selesai}], 2:[...]}}, ...]  (kunci days = nomor hari job)
+let taskFormHariAwal = 1;     // tugas baru: hari job yang otomatis dicentang (dari tanggal di Kalender)
 let taskFormEditHari = '1';  // mode edit: hari bertugas yang dipilih ('0' = tugas lama, seluruh hari)
 function taskDefaultSlot(){ return {mulai:'08:00', selesai:'10:00'}; }
 function taskFormJob(){ return jobs.find(j=>String(j.id)===String(taskFormEditingJobId)) || null; }
@@ -18337,7 +18347,7 @@ function taskFormJobDurasi(){ const j = taskFormJob(); return j ? Math.max(1, ge
 function taskFormItem(userId){ return taskFormAkunTugas.find(x=>String(x.userId)===String(userId)); }
 function taskHariOptionLabel(job, h){
   const iso = getJobDateRange(job)[h-1];
-  const tgl = iso ? new Date(iso+'T00:00:00').toLocaleDateString('id-ID',{weekday:'short', day:'numeric', month:'short'}) : '';
+  const tgl = iso ? `${namaHariID(new Date(iso+'T00:00:00'))}, ${new Date(iso+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric', month:'short'})}` : '';
   return `Hari ${h}${tgl?' · '+tgl:''}`;
 }
 function renderTaskSlotRowsHtml(userId, hari, slots){
@@ -18409,7 +18419,7 @@ function toggleTaskAkun(cb){
   const username = cb.dataset.taskAkunNama || '';
   if(cb.checked){
     if(!taskFormItem(id)){
-      taskFormAkunTugas.push({userId:id, username, role:'', days:{1:[taskDefaultSlot()]}});
+      taskFormAkunTugas.push({userId:id, username, role:'', days:{[taskFormHariAwal]:[taskDefaultSlot()]}});
     }
   } else {
     taskFormAkunTugas = taskFormAkunTugas.filter(x=>String(x.userId)!==String(id));
@@ -18589,8 +18599,13 @@ let taskFormShowPastJobs = false;   // sedang menampilkan job yang sudah lewat d
 let taskFormEditingJobId = null;    // job yang lagi dipilih/diedit, supaya tetap terlihat di daftar
 let taskFormJobDropdownOpen = false; // status buka/tutup panel dropdown Job
 let taskJobPickerOutsideHandler = null; // listener klik-di-luar-dropdown, dipasang ulang tiap form dibuka
+// Tanggal tugas lengkap dengan nama harinya, mis. "Kamis, 24 Des 2026".
+function tglHariTask(iso){
+  const d = new Date(iso+'T00:00:00');
+  return (!iso || Number.isNaN(d.getTime())) ? formatTaskDate(iso) : `${namaHariID(d)}, ${formatTaskDate(iso)}`;
+}
 function taskJobOptionLabel(j){
-  return `${formatTaskDate(j.tanggalAcara)}${getJobDurasiHari(j)>1?` (s/d ${formatTaskDate(getJobFinishDate(j))})`:''} · #${getJobNo(j.id)} · ${j.namaKlien||'Tanpa Nama'}`;
+  return `${tglHariTask(j.tanggalAcara)}${getJobDurasiHari(j)>1?` (s/d ${tglHariTask(getJobFinishDate(j))})`:''} · #${getJobNo(j.id)} · ${j.namaKlien||'Tanpa Nama'}`;
 }
 function renderTaskJobOptionHtml(j){
   return `<div class="task-job-option${String(taskFormEditingJobId)===String(j.id)?' selected':''}" onclick="selectTaskJob('${escapeHtml(j.id)}')">
@@ -18616,8 +18631,8 @@ function renderTaskJobSectionHtml(){
   const editJob = jobs.find(j=>String(j.id)===String(taskFormEditingJobId));
   const nHari = editJob ? getJobDurasiHari(editJob) : 1;
   const hint = nHari>1
-    ? `Job ini berlangsung ${nHari} hari (${formatTaskDate(editJob.tanggalAcara)} s/d ${formatTaskDate(getJobFinishDate(editJob))}). Atur tiap akun bertugas di hari yang mana.`
-    : 'Tanggal ikut tanggal acara job.';
+    ? `Job ini berlangsung ${nHari} hari (${tglHariTask(editJob.tanggalAcara)} s/d ${tglHariTask(getJobFinishDate(editJob))}). Atur tiap akun bertugas di hari yang mana.`
+    : (editJob ? `Tugas untuk ${tglHariTask(editJob.tanggalAcara)}.` : 'Tanggal ikut tanggal acara job.');
   return `
     <label>Job / Tanggal Acara *</label>
     <div class="task-job-picker" id="taskJobPicker">
@@ -18640,6 +18655,7 @@ function toggleTaskJobDropdown(){
   refreshTaskJobSection();
 }
 function selectTaskJob(jobId){
+  if(String(jobId)!==String(taskFormEditingJobId)) taskFormHariAwal = 1;
   taskFormEditingJobId = jobId;
   taskFormJobDropdownOpen = false;
   refreshTaskJobSection();
@@ -19001,11 +19017,13 @@ function jalankanBagiOtomatis(){
   const info=document.getElementById('taskAutoInfo'); if(info) info.innerHTML=rtInfoHtml(plan);
 }
 
-function buildTaskFormHtml(editTask){
+function buildTaskFormHtml(editTask, awal){
   const people = taskEligibleAccounts();
   const editSlots = editTask ? getTaskSlots(editTask) : [];
   if(!editTask) taskFormAkunTugas = []; // reset tiap kali form "Bagi Tugas Baru" dibuka
-  taskFormEditingJobId = editTask ? editTask.jobId : null;
+  const jobAwal = (!editTask && awal) ? jobs.find(j=>String(j.id)===String(awal.jobId)) : null;
+  taskFormEditingJobId = editTask ? editTask.jobId : (jobAwal ? jobAwal.id : null);
+  taskFormHariAwal = jobAwal ? Math.max(1, getJobDateRange(jobAwal).indexOf(awal.tanggal)+1) : 1;
   taskFormEditHari = editTask ? String(getTaskHari(editTask)) : '1';
   taskFormJobDropdownOpen = false;
   // Kalau job milik tugas yang sedang diedit sudah lewat, otomatis nyalakan status
@@ -19076,20 +19094,21 @@ function buildTaskFormHtml(editTask){
    terpisah dari #app, jadi auto-refresh cloud tiap 20 detik di menu Pembagian
    Tugas (yang hanya me-render ulang #app) tidak akan menutup atau mereset
    isian yang sedang diketik Admin di sini. */
-function openTaskFormModal(taskId){
+function openTaskFormModal(taskId, awal){
   if(!isAdmin()){ alert('Hanya Admin yang bisa membagi tugas.'); return; }
   editingTaskId = taskId || null;
   const editTask = editingTaskId ? tasks.find(x=>String(x.id)===String(editingTaskId)) : null;
   if(taskId && !editTask){ alert('Tugas tidak ditemukan (mungkin sudah dihapus).'); editingTaskId=null; return; }
   showModal(`
     <button type="button" class="close-x" id="closeModal">${ic('close')}</button>
-    ${buildTaskFormHtml(editTask)}
+    ${buildTaskFormHtml(editTask, awal)}
   `);
   const ov = document.getElementById('modalOverlay');
   bindTaskFormEvents(ov, ()=>{
     closeModal();
     editingTaskId = null;
     refreshView();
+    if(awal) openDateModal(awal.tanggal);   // kembali ke tanggal tadi supaya hasilnya langsung terlihat
   });
 }
 /* Pasang event handler form Bagi Tugas di dalam scope tertentu (modal
@@ -21981,6 +22000,8 @@ const CHANGELOG = [
     version: '1.40.4',
     tanggal: '23 Desember 2026',
     items: [
+      { kategori: 'Fitur', teks: 'Di Kalender, ketuk tanggal yang ada job untuk melihat petugasnya dan langsung membagi tugas untuk tanggal itu (Admin).' },
+      { kategori: 'Peningkatan', teks: 'Pilihan job saat membagi tugas kini menampilkan nama hari.' },
       { kategori: 'Perbaikan', teks: 'Bagi Otomatis untuk wedding dengan dua fotografer: giliran pertama kini bergantian antar job. Kalau wedding sebelumnya dibuka oleh satu orang, wedding berikutnya dibuka oleh yang lain, tidak lagi dilihat dari total jam.' },
       { kategori: 'Peningkatan', teks: 'Giliran wedding ikut disesuaikan otomatis: kalau tugas wedding yang tanggalnya lebih awal disimpan atau dihapus, jam tugas pada wedding sesudahnya yang belum berlangsung ditukar supaya tetap bergantian. Admin diberi tahu job mana yang berubah.' },
       { kategori: 'Fitur', teks: 'Tombol "Ubah Tim" di rincian tugas (Admin, untuk job yang belum lewat): centang siapa yang ikut, lihat pratinjau jamnya, lalu simpan. Tugas lama otomatis diganti, anggota diberi tahu, dan giliran wedding sesudahnya ikut disesuaikan.' },
@@ -23465,7 +23486,14 @@ document.addEventListener('click', (e)=>{
   if(closeBtn){ closeModal(); return; }
 
   const dayBtn = e.target.closest('.cp-daynum.has-job');
-  if(dayBtn){ openDateModal(dayBtn.dataset.calDate); return; }
+  if(dayBtn){
+    openDateModal(dayBtn.dataset.calDate);
+    if(isAdmin()) tugasTarikSenyap();   // ambil data tugas terbaru sebelum membagi
+    return;
+  }
+
+  const bagiBtn = e.target.closest('[data-bagi-job]');
+  if(bagiBtn){ openTaskFormModal(null, {jobId:bagiBtn.dataset.bagiJob, tanggal:bagiBtn.dataset.bagiTgl}); return; }
 
   const gcalBtn = e.target.closest('[data-gcal]');
   if(gcalBtn){ openGoogleCalendar(gcalBtn.dataset.gcal); return; }
