@@ -7571,6 +7571,9 @@ const EXCEL_FIELD_MAP = [
   {header:'Kabupaten', field:'kabupaten'},
   {header:'Provinsi', field:'provinsi'},
   {header:'Detail Alamat', field:'alamatDetail'},
+  {header:'Izin Posting Foto', field:'izinFoto'},
+  {header:'Izin Rekam Video BTS', field:'izinRekamBts'},
+  {header:'Izin Posting Video BTS', field:'izinPostingBts'},
   {header:'Link Maps', field:'linkMaps'},
   {header:'Titik Koordinat (Lat, Lng)', field:'koordinat'},
   {header:'Proses Edit (Selesai/Belum Selesai)', field:'prosesEdit'},
@@ -8105,7 +8108,7 @@ const PSN_HEADER = {
   igPengantinWanita:'IG Pengantin Wanita', igPengantinPria:'IG Pengantin Pria',
   namaAnak:'Nama Anak', igAnak:'IG Anak', namaIbu:'Nama Ibu', igIbu:'IG Ibu', namaAyah:'Nama Ayah', igAyah:'IG Ayah',
   paket:'Paket', addOn:'Add-On', pemilihanFoto:'Pemilihan Foto', tanggalAcara:'Tanggal Acara',
-  jenisAcara:'Jenis Acara', waktuAcara:'Waktu Acara', jamAcara:'Jam Acara', jumlahHariAcara:'Jumlah Hari Acara', alamat:'Alamat', alamatDetail:'Detail Alamat', maps:'Maps',
+  jenisAcara:'Jenis Acara', waktuAcara:'Waktu Acara', jamAcara:'Jam Acara', jumlahHariAcara:'Jumlah Hari Acara', alamat:'Alamat', alamatDetail:'Detail Alamat', izinFoto:'Izin Posting Foto', izinRekamBts:'Izin Rekam Video BTS', izinPostingBts:'Izin Posting Video BTS', maps:'Maps',
   pengambilanHasilCetak:'Pengambilan Hasil Cetak', konsepPakaian:'Konsep Pakaian', igVendor:'IG Vendor',
   catatan:'Catatan', kodeVoucher:'Kode Voucher', diskon:'Diskon', dp:'DP', total:'Total'
 };
@@ -8173,7 +8176,7 @@ function psnRingkas(p){
     return { ok:true, d, nama: d.namaKlien || p.nama || 'Tanpa nama', mempelai: d.namaMempelai || '',
       tanggal: (d.tanggal && d.tanggal.start) || p.tanggal_acara || '',
       tanggalSelesai: (d.tanggal && d.tanggal.end) || '',
-      jam: d.jam || '', lokasi, lokasiDetail: d.alamatDetail || '', paket: d.paket || '',
+      jam: d.jam || '', lokasi, izin: {izinFoto:d.izinFoto, izinRekamBts:d.izinRekamBts, izinPostingBts:d.izinPostingBts}, lokasiDetail: d.alamatDetail || '', paket: d.paket || '',
       harga: d.penghasilan || 0, diskon: d.diskon || 0, dp: d.dp || 0 };
   }catch(e){
     return { ok:false, nama: p.nama || 'Tanpa nama', tanggal: p.tanggal_acara || '', err: String((e && e.message) || e) };
@@ -8474,6 +8477,7 @@ function psnKartuHtml(p){
   if(r.tanggal) rows.push(`<li>${ic('calendar')}<span>${escapeHtml(psnTglPanjang(r.tanggal))}${(r.tanggalSelesai && r.tanggalSelesai!==r.tanggal) ? ' &ndash; ' + escapeHtml(psnTglPanjang(r.tanggalSelesai)) : ''}${r.jam ? ' · ' + escapeHtml(r.jam) + ' WIB' : ''}</span></li>`);
   else rows.push(`<li>${ic('calendar')}<span class="mut">Tanggal acara tidak terbaca, periksa di detail</span></li>`);
   if(r.lokasi) rows.push(`<li>${ic('map-pin')}<span>${escapeHtml(r.lokasi)}</span></li>`);
+  if(izinAda(r.izin)) rows.push(`<li>${ic('eye')}<span class="izin-wrap">${izinChips(r.izin)}</span></li>`);
   if(r.lokasiDetail) rows.push(`<li>${ic('map-pin')}<span class="mut">Detail: ${escapeHtml(r.lokasiDetail)}</span></li>`);
   if(p.wa) rows.push(`<li>${ic('phone')}<span>0${escapeHtml(p.wa)}</span></li>`);
   if(r.paket) rows.push(`<li>${ic('camera')}<span>${escapeHtml(r.paket)}</span></li>`);
@@ -11882,7 +11886,7 @@ function plWithoutAddOnNone(v){
 function plNormalizeCore(sourceKey, f){
   const src = PRICELIST_SOURCES[sourceKey];
   const out = { namaKlien:'', namaMempelai:'', wa:'', jenis:'', jenisKeep:[], jenisLain:'', tanggal:null, jam:'',
-    alamat:null, alamatDetail:'', maps:'', paket:'', deskripsi:'', addOn:'', ig:{}, pengambilan:'', penghasilan:0, diskon:0, dp:0,
+    alamat:null, alamatDetail:'', izinFoto:'', izinRekamBts:'', izinPostingBts:'', maps:'', paket:'', deskripsi:'', addOn:'', ig:{}, pengambilan:'', penghasilan:0, diskon:0, dp:0,
     catatanBaris:[], catatanJenis:'', detail:{}, peringatan:[] };
   const g = k => plClean(f[k]);
   const lines = out.catatanBaris;
@@ -11895,6 +11899,7 @@ function plNormalizeCore(sourceKey, f){
     out.maps = g('Maps');
     out.alamat = plParseAlamat(f['Alamat']);
     out.alamatDetail = g('Detail Alamat');
+    out.izinFoto = izinNilai(g('Izin Posting Foto')); out.izinRekamBts = izinNilai(g('Izin Rekam Video BTS')); out.izinPostingBts = izinNilai(g('Izin Posting Video BTS'));
     out.paket = g('Paket');
     out.addOn = plWithoutAddOnNone(f['Add-On']);   // kolom Add-On sendiri (bukan lagi diselipkan ke Deskripsi Paket)
     out.pengambilan = /^(Diantar|Dijemput)$/i.test(g('Pengambilan Hasil Cetak')) ? (/^diantar$/i.test(g('Pengambilan Hasil Cetak'))?'Diantar':'Dijemput') : '';
@@ -11980,6 +11985,7 @@ function plNormalizeCore(sourceKey, f){
   out.maps = g('Maps Acara') || g('Maps');
   out.alamat = plParseAlamat(f['Alamat Acara']);
   out.alamatDetail = g('Detail Alamat');
+  out.izinFoto = izinNilai(g('Izin Posting Foto')); out.izinRekamBts = izinNilai(g('Izin Rekam Video BTS')); out.izinPostingBts = izinNilai(g('Izin Posting Video BTS'));
   { // Formulir terbaru: Desa, Kecamatan, Kabupaten, Provinsi bisa berupa kolom tersendiri.
     const aD = g('Desa'), aK = g('Kecamatan'), aB = g('Kabupaten'), aP = g('Provinsi') || g('Pervinsi');
     if(aD || aK || aB || aP) out.alamat = { desa:aD, kecamatan:aK, kabupaten:aB, provinsi:aP, terurai:true };
@@ -12181,6 +12187,7 @@ function plApplyToForm(form, data){
     if(!data.alamat.terurai) review.push('Alamat dari pricelist berformat lama (satu kolom), seluruhnya ditaruh di kolom Desa, pecah manual ke Kecamatan/Kabupaten.');
   }
   if(data.alamatDetail) put('Detail Alamat', '[name="alamatDetail"]', data.alamatDetail);
+  IZIN_KOLOM.forEach(([k,label])=>{ if(data[k]) put(label, '[name="'+k+'"]', data[k]); });
   const coord = plCoordsFromLink(data.maps);
   if(coord){
     put('Titik Koordinat', '#koordinatInput', coord, { read: ()=>{ const c = parseCoordString(val('#koordinatInput')); return c ? c.lat.toFixed(6)+', '+c.lng.toFixed(6) : ''; } });
@@ -12292,7 +12299,7 @@ function plApplyToForm(form, data){
 
 function buildJobFormHtml(j){
   const d = j || {
-    tanggalAcara:'', tanggalSelesai:'', jamAcara:'', desa:'', dusun:'', adaDusun:false, alamatDetail:'', kecamatan:'', kabupaten:'', provinsi:'', linkMaps:'', koordinat:'',
+    tanggalAcara:'', tanggalSelesai:'', jamAcara:'', desa:'', dusun:'', adaDusun:false, alamatDetail:'', izinFoto:'', izinRekamBts:'', izinPostingBts:'', kecamatan:'', kabupaten:'', provinsi:'', linkMaps:'', koordinat:'',
     jenisAcara:'', jenisAcaraLain:'', namaKlien:'', namaMempelai:'', noWhatsapp:'', instagramList:[], detailAcara:{}, paket:'', deskripsiPaket:'', addOn:'',
     prosesEdit:'Belum Selesai', prosesCetak:'Belum Selesai', pengiriman:'Belum Dijemput', linkMapsAntar:'', jarakAntarKm:'', ongkirAntar:'',
     vendor:'', vendorLain:'', timFreelancer:'', dp:'', biayaCetak:'', honorTim:'', honorTimList:[], diskon:'',
@@ -12389,6 +12396,14 @@ function buildJobFormHtml(j){
           <label>Detail Alamat</label>
           <textarea name="alamatDetail" rows="2" maxlength="300" placeholder="Contoh: Jl. Lintas No. 12, RT 02/RW 01, depan Masjid Al-Ikhlas">${escapeHtml(d.alamatDetail||'')}</textarea>
           <div class="field-hint">Nama jalan, RT/RW, nomor rumah, atau patokan terdekat.</div>
+        </div>
+        <div class="full izin-form">
+          <div class="izin-form-judul">${ic('eye')} Izin Publikasi</div>
+          <div class="izin-form-grid">
+            ${izinSelectHtml('izinFoto','Posting foto',d.izinFoto)}
+            ${izinSelectHtml('izinRekamBts','Rekam video BTS',d.izinRekamBts)}
+            ${izinSelectHtml('izinPostingBts','Posting video BTS',d.izinPostingBts)}
+          </div>
         </div>
         <input type="hidden" name="linkMaps" value="${escapeHtml(d.linkMaps||'')}">
         <div class="full">
@@ -15720,6 +15735,7 @@ function openJobDetailModal(jobId){
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
       ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
+      ...izinRows(j),
       ['Link Maps', j.linkMaps||'-'],
       ['Titik Koordinat', j.koordinat||'-'],
       ['Jarak dari Kaone Motret (Real)', jarakJalanTeksAwal, 'jdJarakJalanText'],
@@ -15904,6 +15920,7 @@ function buildJobPosterHtml(j){
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
       ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
+      ...izinRows(j),
       ['Link Maps', j.linkMaps||'-'],
       ...(jarakJalanPoster!==null ? [['Jarak dari Kaone Motret (Real)', fmtJarakJalan(jarakJalanPoster)]] : []),
       ...(isAdmin() && jarakJalanPoster!==null ? [['Saran Transport', fmtRp(hitungSaranTransport(jarakJalanPoster))]] : []),
@@ -16129,6 +16146,7 @@ function copyJobDetails(jobId){
       ['Jenis Acara', jenis],
       ['Lokasi', lokasiFull],
       ...((j.alamatDetail||'').trim() ? [['Detail Alamat', j.alamatDetail.trim()]] : []),
+      ...izinRows(j),
       ['Link Maps', j.linkMaps||'-'],
       ['Titik Koordinat', j.koordinat||'-'],
       ['Jarak dari Kaone Motret (Real)', jarakJalanCopy===null?'- (belum dihitung, buka Detail Job dulu)':fmtJarakJalan(jarakJalanCopy)],
@@ -17797,6 +17815,81 @@ function tkMonthLabel(key){
   const [y,m]=key.split('-').map(Number);
   return new Date(y,m-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
 }
+/* ---------- Izin Publikasi (diisi klien di formulir, bisa diubah Admin di form job) ---------- */
+function izinNilai(v){ v=String(v||'').trim().toLowerCase(); if(!v) return ''; return /tidak|jangan/.test(v)?'Tidak boleh':(/boleh/.test(v)?'Boleh':''); }
+const IZIN_KOLOM=[['izinFoto','Izin Posting Foto'],['izinRekamBts','Izin Rekam Video BTS'],['izinPostingBts','Izin Posting Video BTS']];
+function izinAda(j){ return !!j && IZIN_KOLOM.some(([k])=>j[k]); }
+function izinDilarang(j){ return !!j && IZIN_KOLOM.some(([k])=>j[k]==='Tidak boleh'); }
+function izinDaftar(j){
+  const out=[];
+  if(j.izinFoto) out.push([j.izinFoto==='Boleh', j.izinFoto==='Boleh'?'Foto boleh diposting':'Foto JANGAN diposting']);
+  if(j.izinRekamBts==='Tidak boleh') out.push([false,'JANGAN rekam video BTS']);
+  else{
+    if(j.izinRekamBts) out.push([true,'Video BTS boleh direkam']);
+    if(j.izinPostingBts) out.push([j.izinPostingBts==='Boleh', j.izinPostingBts==='Boleh'?'Video BTS boleh diposting':'Video BTS JANGAN diposting']);
+  }
+  return out;
+}
+function izinChips(j){ return izinDaftar(j).map(([ok,teks])=>`<span class="izin-chip${ok?'':' no'}">${ic(ok?'check':'warning')} ${escapeHtml(teks)}</span>`).join(''); }
+function izinRows(j){ return izinAda(j)?[['Izin Publikasi', izinDaftar(j).map(x=>x[1]).join(' · ')]]:[]; }
+function izinSelectHtml(name,label,nilai){
+  return `<div><label>${label}</label><select name="${name}">${[['','Belum ditanyakan'],['Boleh','Boleh'],['Tidak boleh','Tidak boleh']].map(([v,t])=>`<option value="${v}" ${String(nilai||'')===v?'selected':''}>${t}</option>`).join('')}</select></div>`;
+}
+/* ---------- Acara molor: dipakai SETELAH acara. Jam selesai orang yang bertugas paling akhir ditambah. ---------- */
+let molorState=null;
+function molorTim(t){
+  const h=getTaskHari(t), tgl=getTaskDate(t);
+  const data=(tasks||[]).filter(x=>String(x.jobId)===String(t.jobId) && getTaskHari(x)===h && getTaskDate(x)===tgl).map(x=>{
+    const slots=getTaskSlots(x); let idx=-1, akhir=-1;
+    slots.forEach((sl,i)=>{ const a=rtMin(sl.mulai); let b=rtMin(sl.selesai); if(b<=a) b+=1440; if(b>akhir){ akhir=b; idx=i; } });
+    if(idx<0) return null;
+    const kini=slots[idx].selesai;
+    // Kalau jamnya sudah diubah manual lewat Edit, catatan molor lama diabaikan
+    const cocok=!!(x.molor && x.molorAsal && rtHm(rtMin(x.molorAsal)+x.molor*60)===kini);
+    return {t:x, idx, slots, asal:cocok?x.molorAsal:kini, mulai:slots[idx].mulai, molor:cocok?x.molor:0, akhirAsal:akhir-(cocok?x.molor*60:0)};
+  }).filter(Boolean);
+  const maks=Math.max(...data.map(d=>d.akhirAsal));
+  return data.filter(d=>d.akhirAsal===maks);
+}
+function bukaMolor(id){
+  if(!isAdmin()) return;
+  const t=tasks.find(x=>String(x.id)===String(id)); if(!t) return;
+  const tim=molorTim(t);
+  if(!tim.length){ toast('Tugas ini belum punya jam kerja.'); return; }
+  molorState={id:String(t.id), jam:tim[0].molor||1};
+  showModal(`<button type="button" class="close-x" id="closeModal">${ic('close')}</button>
+    <h3>${ic('clock')} Acara Molor</h3>
+    <div class="field-hint">${escapeHtml(getTaskJobLabel(t))} · ${escapeHtml(formatTaskDate(getTaskDate(t)))}</div>
+    <div id="molorIsi"></div>`);
+  gambarMolor();
+}
+function molorPilih(n){ if(!molorState) return; molorState.jam=n; gambarMolor(); }
+function gambarMolor(){
+  const box=document.getElementById('molorIsi'); if(!box||!molorState) return;
+  const t=tasks.find(x=>String(x.id)===molorState.id); if(!t) return;
+  const jam=molorState.jam;
+  box.innerHTML=`<div class="molor-pilih" role="group" aria-label="Lama molor">${[0,1,2,3].map(n=>`<button type="button" class="${n===jam?'on':''}" aria-pressed="${n===jam}" onclick="molorPilih(${n})">${n?('+'+n+' jam'):'Tidak molor'}</button>`).join('')}</div>
+    <div class="molor-judul">Yang bertugas paling akhir</div>
+    ${molorTim(t).map(d=>`<div class="molor-org"><b>${escapeHtml(getTaskPerson(d.t))}</b>
+      <span>${escapeHtml(d.mulai)}–${escapeHtml(d.asal)}</span>
+      <strong>${jam?`menjadi ${escapeHtml(d.mulai)}–${rtHm(rtMin(d.asal)+jam*60)}`:'sesuai jadwal'}</strong></div>`).join('')}
+    <div class="modal-actions"><button type="button" class="btn btn-primary" onclick="simpanMolor()">${ic('save')} Simpan</button></div>`;
+}
+function simpanMolor(){
+  if(!isAdmin()||!molorState) return;
+  const t=tasks.find(x=>String(x.id)===molorState.id); if(!t) return;
+  const jam=molorState.jam;
+  molorTim(t).forEach(d=>{
+    const slots=d.slots.map(sl=>({mulai:sl.mulai, selesai:sl.selesai}));
+    slots[d.idx].selesai=jam?rtHm(rtMin(d.asal)+jam*60):d.asal;
+    d.t.slots=slots; d.t.molor=jam; d.t.molorAsal=jam?d.asal:'';
+    if(d.t.autoCompleted && !d.t.manualStatusSet){ const dl=getTaskDeadline(d.t); if(dl && new Date()<dl){ d.t.status='Belum'; d.t.autoCompleted=false; } }
+    d.t.updatedAt=Date.now(); d.t.updatedBy=currentUserId;
+  });
+  saveTasks(); closeModal(); molorState=null;
+  toast(jam?`Jam kerja ditambah ${jam} jam`:'Jam kerja dikembalikan sesuai jadwal');
+  refreshView();
+}
 function tkRowHtml(t, o){
   const status = t.status||'Belum', done = status==='Selesai';
   const job = getTaskJob(t);
@@ -17821,7 +17914,7 @@ function tkRowHtml(t, o){
       <div class="tk-txt">
         <div class="tk-title">${escapeHtml(getTaskJobLabel(t))}</div>
         <div class="tk-meta tk-m1">${o.mine ? '' : `<b>${escapeHtml(getTaskPerson(t))}</b><span class="tk-dot">·</span>`}<span class="tk-role">${roleIc} ${escapeHtml(t.role||'-')}</span></div>
-        <div class="tk-meta"><span class="tk-seg">${tglShort} ·</span><span class="tk-seg">${jamTxt} ·</span><span class="tk-seg">${fmtTaskHours(taskHours(t))}${late?' ·':''}</span>${late?'<span class="tk-seg tk-late">Lewat jadwal</span>':''}</div>
+        <div class="tk-meta"><span class="tk-seg">${tglShort} ·</span><span class="tk-seg">${jamTxt} ·</span><span class="tk-seg">${fmtTaskHours(taskHours(t))}${late?' ·':''}</span>${late?'<span class="tk-seg tk-late">Lewat jadwal</span>':''}${izinDilarang(job)?'<span class="tk-seg tk-late">Ada larangan publikasi</span>':''}</div>
       </div>
       ${nKom ? `<span class="tk-cm" title="${nKom} komentar">${ic('chat')}${nKom}${unread?'<span class="task-comment-dot"></span>':''}</span>` : ''}
       <span class="tk-chev">${ic('chevron-right')}</span>
@@ -17829,13 +17922,15 @@ function tkRowHtml(t, o){
     <div class="tk-more">
       <dl class="tk-info">
         <div><dt>Tanggal</dt><dd>${tglTxt}${hari?` <span class="task-hari-badge tk-hari">${escapeHtml(hari)}</span>`:''}${rentang}</dd></div>
-        <div><dt>Jam kerja</dt><dd>${slots.map(x=>`${escapeHtml(x.mulai||'-')} – ${escapeHtml(x.selesai||'-')}`).join('<br>')||'-'} <span class="tk-soft">(${fmtTaskHours(taskHours(t))})</span></dd></div>
+        <div><dt>Jam kerja</dt><dd>${slots.map(x=>`${escapeHtml(x.mulai||'-')} – ${escapeHtml(x.selesai||'-')}`).join('<br>')||'-'} <span class="tk-soft">(${fmtTaskHours(taskHours(t))}${t.molor?`, termasuk molor ${Number(t.molor)} jam`:''})</span></dd></div>
         ${job?.jenisAcara ? `<div><dt>Acara</dt><dd>${escapeHtml(job.jenisAcara)}</dd></div>` : ''}
+        ${izinAda(job) ? `<div><dt>Izin publikasi</dt><dd class="izin-wrap">${izinChips(job)}</dd></div>` : ''}
         ${t.keterangan ? `<div><dt>Keterangan</dt><dd>${escapeHtml(t.keterangan)}</dd></div>` : ''}
         <div><dt>Status</dt><dd>${done ? (t.autoCompleted ? 'Selesai (otomatis)' : 'Selesai') : (late ? '<span class="tk-late">Belum selesai · lewat jadwal</span>' : 'Belum selesai')}</dd></div>
       </dl>
       ${canAct ? `<div class="tk-acts">
         <button type="button" class="btn ${done?'btn-outline':'btn-primary'} tk-act-main" data-task-toggle="${escapeHtml(t.id)}">${done?ic('undo'):ic('check')} ${toggleLbl}</button>
+        ${isAdmin() && getTaskDate(t) && getTaskDate(t)<=o.todayYmd ? `<button type="button" class="btn btn-outline tk-molor" data-task-molor="${escapeHtml(t.id)}">${ic('clock')} Acara Molor</button>` : ''}
         <div class="tk-acts2">
           <button type="button" class="icon-btn task-comment-btn tk-act" data-task-comment="${escapeHtml(t.id)}" aria-label="Komentar tugas">${ic('chat')} Komentar${nKom?`<span class="task-comment-count">${nKom}</span>`:''}${unread?'<span class="task-comment-dot"></span>':''}</button>
           ${isAdmin()?`<button type="button" class="icon-btn tk-act" data-task-edit="${escapeHtml(t.id)}" aria-label="Edit tugas">${ic('edit')} Edit</button>
@@ -18520,6 +18615,25 @@ function rtBuatRencana(job,opt){
   };
   const pilih=excl=>{ let c=ids.filter(x=>x!==excl); if(!c.length) c=ids.slice(); return c.sort(tie)[0]; };
   const tambah=(id,a,b)=>{ abs[id].push([a,b]); tot[id]+=(b-a)/60; };
+  /* Giliran: semua yang dicentang pasti kebagian. Slot diberikan ke yang jamnya paling sedikit DI JOB INI
+     (kalau sama, yang total jam terkumpulnya lebih sedikit duluan), dan tidak dua slot berturut-turut
+     untuk orang yang sama. Kalau orangnya lebih banyak daripada slot, slot terpanjang dibagi dua. */
+  const bagiGiliran=segmen=>{
+    let dibelah=false;
+    while(segmen.length<ids.length){
+      let k=0; segmen.forEach((x,i)=>{ if(x[1]-x[0]>segmen[k][1]-segmen[k][0]) k=i; });
+      const [a,b]=segmen[k]; if(b-a<60) break;
+      const t=a+Math.round((b-a)/2/30)*30; segmen.splice(k,1,[a,t],[t,b]); dibelah=true;
+    }
+    const jamJob={}; ids.forEach(id=>{ jamJob[id]=0; });
+    let prev=null;
+    segmen.forEach(([a,b])=>{
+      let c=ids.filter(x=>x!==prev); if(!c.length) c=ids.slice();
+      const id=c.sort((x,y)=>(jamJob[x]-jamJob[y])||tie(x,y))[0];
+      jamJob[id]+=b-a; tambah(id,a,b); prev=id;
+    });
+    return {jumlah:segmen.length, dibelah};
+  };
   const pilihRole=(daftar)=>{
     const urut=daftar.slice().sort((a,b)=>((info[a].vid-info[a].foto)-(info[b].vid-info[b].foto))||tie(a,b));
     const nVid=Math.floor(urut.length/2);
@@ -18530,31 +18644,32 @@ function rtBuatRencana(job,opt){
   const labelJenis=`${k.jenis||'Acara'}, ${layananMediaLabel(job)}`;
 
   if(!k.video && k.tipe!=='mg2'){
-    // Foto saja: slot dibagi berurutan ke orang dengan jam kerja paling sedikit
+    // Foto saja: slot dari Aturan dibagi bergiliran ke semua anggota yang dicentang
+    const seg=[];
     for(let h=1;h<=k.durasi;h++){
-      base.forEach((s,i)=>{
-        const b=(h===k.durasi && i===base.length-1)?Math.min(1440,s.b+molor):s.b;
-        tambah(pilih(null),(h-1)*1440+s.a,(h-1)*1440+b);
+      base.forEach((x,i)=>{
+        const b=(h===k.durasi && i===base.length-1)?Math.min(1440,x.b+molor):x.b;
+        seg.push([(h-1)*1440+x.a,(h-1)*1440+b]);
       });
     }
+    const hasil=bagiGiliran(seg);
     ids.forEach(id=>{ role[id]='Fotografer'; });
-    notes.push(`${labelJenis}: ${base.length} slot per hari, tiap slot diberikan ke orang dengan jam kerja paling sedikit.${sebutMolor}`);
+    notes.push(`${labelJenis}: ${base.length} slot per hari sesuai Aturan, dibagi bergantian ke ${ids.length} anggota yang dicentang. Yang total jamnya paling sedikit mendapat giliran pertama.${hasil.dibelah?' Slot lebih sedikit daripada orangnya, jadi slot terpanjang dibagi dua.':''}${sebutMolor}`);
   } else if(!k.video && k.tipe==='mg2'){
     // Margondang 2 Hari, foto saja: shift bergantian sepanjang rentang
     const mulai=rtMin(cfg.mg2Mulai), akhir=Math.min(k.durasi*1440,(k.durasi-1)*1440+rtMin(cfg.mg2Selesai)+molor);
     const L=cfg.mg2Shift*60, cuts=[];
     for(let t=mulai;t<akhir;t+=L) cuts.push(t);
     if(cuts.length>1 && akhir-cuts[cuts.length-1]<L/2) cuts.pop();
-    let prev=null;
-    cuts.forEach((c,i)=>{ const e=i+1<cuts.length?cuts[i+1]:akhir; const id=pilih(ids.length>1?prev:null); tambah(id,c,e); prev=id; });
+    const hasil=bagiGiliran(cuts.map((c,i)=>[c, i+1<cuts.length?cuts[i+1]:akhir]));
     ids.forEach(id=>{ role[id]='Fotografer'; });
-    notes.push(`${labelJenis}: dibagi jadi ${cuts.length} shift sekitar ${cfg.mg2Shift} jam dari ${cfg.mg2Mulai} hari pertama sampai ${cfg.mg2Selesai} hari terakhir, saling bergantian dan tidak ada orang yang sama dua shift berturut-turut.${sebutMolor}`);
+    notes.push(`${labelJenis}: dibagi jadi ${hasil.jumlah} shift dari ${cfg.mg2Mulai} hari pertama sampai ${cfg.mg2Selesai} hari terakhir, saling bergantian ke semua anggota yang dicentang.${sebutMolor}`);
   } else if(k.tipe!=='mg2'){
     // Foto + Video: tanpa pergantian, peran tetap selama job
-    const dipilih=ids.slice().sort(tie).slice(0,2);
+    const dipilih=ids.slice().sort(tie);
     for(let h=1;h<=k.durasi;h++) dipilih.forEach(id=>tambah(id,(h-1)*1440+jA,(h-1)*1440+akhirHari(h)));
     pilihRole(dipilih);
-    notes.push(`${labelJenis}: tanpa pergantian. Dipilih ${dipilih.length} orang dengan jam kerja paling sedikit, dan peran Fotografer atau Videografer digilir adil antar job.${sebutMolor}`);
+    notes.push(`${labelJenis}: tanpa pergantian, ${dipilih.length} anggota yang dicentang bertugas sepanjang acara. Peran Fotografer atau Videografer digilir adil antar job.${sebutMolor}`);
   } else {
     // Margondang 2 Hari, foto + video: semua orang bekerja, ada jendela istirahat tengah malam
     const mulai=rtMin(cfg.mg2Mulai), akhir=Math.min(k.durasi*1440,(k.durasi-1)*1440+rtMin(cfg.mg2Selesai)+molor);
@@ -18590,21 +18705,31 @@ function rtBuatRencana(job,opt){
     const gab=rtGabung(abs[id]); const days={};
     gab.forEach(r=>rtPecahHari(r[0],r[1]).forEach(p=>{ (days[p.hari]=days[p.hari]||[]).push({mulai:rtHm(p.a), selesai:rtHm(p.b)}); }));
     const hari=gab.reduce((s,r)=>s+(r[1]-r[0])/60,0);
-    ringkas.push({nama:nama(id), lama:info[id].jam, tambah:hari});
+    const jadwal=[];
+    Object.keys(days).sort((a,b)=>a-b).forEach(h=>days[h].forEach(x=>jadwal.push((k.durasi>1?'H'+h+' ':'')+x.mulai+'–'+x.selesai)));
+    ringkas.push({nama:nama(id), lama:info[id].jam, tambah:hari, role:role[id]||'Fotografer', jadwal});
     if(!Object.keys(days).length) return;
     const akun=pool.find(a=>String(a.id)===id);
     items.push({userId:akun.id, username:akun.username, role:role[id]||'Fotografer', days});
   });
-  if(items.length<ids.length && ids.length>1) notes.push('Anggota yang tidak muncul di usulan tidak kebagian slot di job ini, menjadi prioritas di job berikutnya.');
+  if(items.length<ids.length) warn.push('Ada anggota yang belum kebagian karena slotnya terlalu pendek untuk dibagi lagi.');
   return {items, notes, warn, ringkas, jendela:cfg.jendelaHari};
 }
 function rtInfoHtml(p){
-  const baris=p.ringkas.map(r=>`<tr><td>${escapeHtml(r.nama)}</td><td>${rtJam(r.lama)}</td><td>+${rtJam(r.tambah)}</td><td><b>${rtJam(r.lama+r.tambah)}</b></td></tr>`).join('');
+  const maks=Math.max(1,...p.ringkas.map(r=>r.lama+r.tambah));
+  const kartu=p.ringkas.map(r=>`<div class="ta-org">
+      <div class="ta-org-top"><b>${escapeHtml(r.nama)}</b><span class="ta-role">${escapeHtml(r.role)}</span><span class="ta-plus">+${rtJam(r.tambah)}</span></div>
+      <div class="ta-jadwal">${r.jadwal.length?r.jadwal.map(x=>`<span>${escapeHtml(x)}</span>`).join(''):'<em>Belum kebagian</em>'}</div>
+      <div class="ta-bar" aria-hidden="true"><i style="width:${(r.lama/maks*100).toFixed(1)}%"></i><u style="width:${(r.tambah/maks*100).toFixed(1)}%"></u></div>
+      <div class="ta-total"><span>Sebelumnya ${rtJam(r.lama)}</span><b>Total ${rtJam(r.lama+r.tambah)}</b></div>
+    </div>`).join('');
   return `<div class="task-auto-res">
-    <div class="task-auto-ok">${ic('check-circle')} Usulan sudah diisikan ke daftar di bawah. Periksa dulu, ubah kalau perlu, lalu simpan.</div>
-    <ul class="task-auto-notes">${p.notes.map(n=>`<li>${escapeHtml(n)}</li>`).join('')}${p.warn.map(n=>`<li class="warn">${escapeHtml(n)}</li>`).join('')}</ul>
-    <div class="st-scroll"><table class="st-tbl task-auto-tbl"><tr><th>Anggota</th><th>${p.jendela} hari terakhir</th><th>Job ini</th><th>Total</th></tr>${baris}</table></div>
-    <div class="task-auto-sub">Jam Anda sebagai admin yang ikut menyisip tidak dihitung dalam pembagian.</div>
+    <div class="task-auto-ok">${ic('check-circle')}<span>Usulan sudah terisi di daftar bawah. Periksa, lalu simpan.</span></div>
+    ${p.warn.length?`<ul class="task-auto-notes">${p.warn.map(n=>`<li class="warn">${escapeHtml(n)}</li>`).join('')}</ul>`:''}
+    <div class="ta-list">${kartu}</div>
+    <details class="ta-cara"><summary>Cara pembagiannya</summary>
+      <ul class="task-auto-notes">${p.notes.map(n=>`<li>${escapeHtml(n)}</li>`).join('')}<li>Total jam dihitung dari ${p.jendela} hari terakhir. Jam Admin yang menyisip tidak dihitung.</li></ul>
+    </details>
   </div>`;
 }
 function rtPanelCtlHtml(){
@@ -18615,12 +18740,9 @@ function rtPanelCtlHtml(){
       <label><input type="checkbox" data-rt-ist="${escapeHtml(a.id)}" ${p.istirahat?'checked':''}> Ikut jadwal istirahat</label></div>`; }).join('');
   return `
     <div class="task-auto-h">${ic('sparkle')} Bagi Otomatis (Adil)</div>
-    <p class="task-auto-p">Pilih job di atas, lalu usulan akun, role, dan jam kerja diisi otomatis sesuai jenis acara, layanan, dan jam kerja terkumpul tiap orang. Admin ikut bekerja menyisip dan tidak dihitung.</p>
-    <div class="task-auto-who"><span>Tersedia:</span>${chips}</div>
+    <p class="task-auto-p">Pilih job, centang yang bisa hadir, lalu tekan Bagi Otomatis. Semua yang dicentang pasti kebagian.</p>
+    <div class="task-auto-who"><span class="ta-label">Yang tersedia</span><div class="ta-chips">${chips}</div></div>
     <div class="task-auto-row">
-      <label>Antisipasi molor
-        <select id="taskAutoMolor">${[0,1,2,3].map(n=>`<option value="${n}" ${cfg.molor===n?'selected':''}>${n?('+'+n+' jam'):'Tidak ada'}</option>`).join('')}</select>
-      </label>
       <button type="button" class="btn btn-primary" onclick="jalankanBagiOtomatis()">${ic('sparkle')} Bagi Otomatis</button>
     </div>
     <details class="task-auto-set"><summary>${ic('settings')} Aturan &amp; peserta</summary>
@@ -18634,7 +18756,6 @@ function rtPanelCtlHtml(){
         <label>Istirahat mulai<input id="rtCfgRestMulai" value="${escapeHtml(cfg.restMulai)}"></label>
         <label>Istirahat selesai<input id="rtCfgRestSelesai" value="${escapeHtml(cfg.restSelesai)}"></label>
         <label>Hitung jam kerja dalam (hari)<input id="rtCfgJendela" type="number" min="7" max="365" value="${cfg.jendelaHari}"></label>
-        <label>Molor bawaan<select id="rtCfgMolor">${[0,1,2,3].map(n=>`<option value="${n}" ${cfg.molor===n?'selected':''}>${n?('+'+n+' jam'):'Tidak ada'}</option>`).join('')}</select></label>
       </div>
       <label class="task-auto-chip"><input type="checkbox" id="rtCfgAdmin" ${cfg.adminIstirahat?'checked':''}> Admin ikut jadwal istirahat</label>
       <div class="task-auto-sub">Format slot: 08:00-12:00, 12:00-14:00. Tulis jam dengan format 24 jam.</div>
@@ -18651,7 +18772,7 @@ function simpanAturanRotasi(){
     peserta[String(a.id)]={rotasi:r?r.checked:true, istirahat:s?s.checked:true};
   });
   const baru=normRotasiCfg({wedding:v('rtCfgWedding'), umum:v('rtCfgUmum'), mgSehari:v('rtCfgMgSehari'), mg2Mulai:v('rtCfgMg2Mulai'), mg2Selesai:v('rtCfgMg2Selesai'),
-    mg2Shift:v('rtCfgMg2Shift'), restMulai:v('rtCfgRestMulai'), restSelesai:v('rtCfgRestSelesai'), jendelaHari:v('rtCfgJendela'), molor:v('rtCfgMolor'),
+    mg2Shift:v('rtCfgMg2Shift'), restMulai:v('rtCfgRestMulai'), restSelesai:v('rtCfgRestSelesai'), jendelaHari:v('rtCfgJendela'),
     adminIstirahat:(document.getElementById('rtCfgAdmin')||{}).checked, peserta});
   const salah=[['wedding','rtCfgWedding'],['umum','rtCfgUmum'],['mgSehari','rtCfgMgSehari']].filter(([k,id])=>rtParseSlots(v(id)).length===0);
   ROTASI_CFG=baru; saveRotasiCfg();
@@ -18665,8 +18786,7 @@ function jalankanBagiOtomatis(){
   const pool=taskEligibleAccounts().filter(a=>hadir.includes(String(a.id)));
   if(!pool.length){ toast('Centang minimal satu anggota yang tersedia.'); return; }
   if(taskFormAkunTugas.length && !confirm('Akun, role, dan jam yang sudah diisi akan diganti dengan usulan otomatis. Lanjutkan?')) return;
-  const molor=Number((document.getElementById('taskAutoMolor')||{}).value)||0;
-  const plan=rtBuatRencana(job,{pool, molor});
+  const plan=rtBuatRencana(job,{pool, molor:0});
   if(plan.error){ toast(plan.error); return; }
   taskFormAkunTugas=plan.items;
   refreshTaskAkunList(); refreshTaskCoverage();
@@ -19022,6 +19142,7 @@ function bindTaskHandlers(){
   document.getElementById('btnTaskMore')?.addEventListener('click',()=>{ taskVisibleCount += TASK_PAGE; refreshView(); });
   document.querySelectorAll('[data-task-toggle]').forEach(btn=>btn.addEventListener('click',()=>toggleTaskStatus(btn.dataset.taskToggle)));
   document.querySelectorAll('[data-task-edit]').forEach(btn=>btn.addEventListener('click',()=>openTaskFormModal(btn.dataset.taskEdit)));
+  document.querySelectorAll('[data-task-molor]').forEach(btn=>btn.addEventListener('click',()=>bukaMolor(btn.dataset.taskMolor)));
   document.querySelectorAll('[data-task-delete]').forEach(btn=>btn.addEventListener('click',()=>deleteTask(btn.dataset.taskDelete)));
   document.querySelectorAll('[data-task-comment]').forEach(btn=>btn.addEventListener('click',()=>openTaskCommentModal(btn.dataset.taskComment)));
   document.querySelectorAll('[data-bonus-adjust]').forEach(btn=>btn.addEventListener('click',()=>openBonusAdjustModal(btn.dataset.bonusAdjust)));
@@ -21638,12 +21759,22 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.40.2'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.40.3'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.40.3',
+    tanggal: '22 Desember 2026',
+    items: [
+      { kategori: 'Perbaikan', teks: 'Bagi Otomatis: semua anggota yang dicentang sekarang pasti kebagian. Slot jam mengikuti Aturan dan dibagi bergantian, tidak lagi diborong satu orang yang total jamnya paling sedikit.' },
+      { kategori: 'Peningkatan', teks: 'Panel Bagi Otomatis dirapikan: pilihan anggota lebih jelas, dan hasilnya tampil sebagai kartu per orang berisi jam tugas, tambahan jam, dan total, tanpa tabel yang terpotong.' },
+      { kategori: 'Fitur', teks: 'Tombol "Acara Molor" di rincian tugas (Admin, pada hari acara atau sesudahnya): pilih +1, +2, atau +3 jam dan jam selesai anggota yang bertugas paling akhir otomatis bertambah. Bisa dibatalkan dengan "Tidak molor". Pilihan "Antisipasi molor" di Bagi Otomatis dihapus.' },
+      { kategori: 'Fitur', teks: 'Izin Publikasi: jawaban klien soal posting foto serta rekam dan posting video BTS kini otomatis masuk ke job. Tampil di Pesanan Masuk, form job, Detail Job, poster, Salin Detail, Excel, dan di tugas tim, dengan tanda merah untuk yang dilarang.' },
+    ]
+  },
   {
     version: '1.40.2',
     tanggal: '21 Desember 2026',
@@ -29431,6 +29562,48 @@ tmr=setInterval(function(){if(!boleh())return;if(!started){started=true;me=curre
 .task-auto-prow{display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; padding:8px 0; border-top:1px dashed #efe2a8; font-size:13px}
 .task-auto-prow label{display:inline-flex; align-items:center; gap:6px; font-weight:500}
 .task-auto-sub{font-size:12px; color:var(--ink-soft); margin-top:6px}
+.task-auto-box .task-auto-who{display:block; margin-bottom:12px}
+.ta-label{display:block; margin-bottom:6px; font-size:12px; font-weight:800; color:var(--ink-soft)}
+.ta-chips{display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px}
+.task-auto-box .ta-chips .task-auto-chip{min-width:0; min-height:40px; margin:0; padding:8px 10px; border-radius:12px; overflow-wrap:anywhere}
+.task-auto-box .task-auto-chip:has(input:checked){background:#fff1b8; border-color:#ffc300}
+.task-auto-box input[type=checkbox]{accent-color:#e0a800; width:17px; height:17px; flex:none; margin:0}
+.task-auto-box .task-auto-row{display:grid; grid-template-columns:minmax(0,1fr); gap:10px}
+.task-auto-box .task-auto-row label{margin:0; min-width:0}
+.task-auto-box .task-auto-row select,.task-auto-box .task-auto-row .btn{width:100%; height:44px; margin:0; box-sizing:border-box}
+.task-auto-box .task-auto-row select{padding:0 8px 0 12px; font-size:13.5px}
+.task-auto-box .task-auto-row .btn{display:flex; align-items:center; justify-content:center; gap:6px; padding:0 8px; white-space:nowrap}
+.task-auto-box .task-auto-ok{padding:9px 11px; border-radius:12px; background:#e6f4e8; line-height:1.4}
+.ta-list{display:flex; flex-direction:column; gap:8px; margin-top:10px}
+.ta-org{padding:10px 12px; border-radius:14px; background:#fff; border:1.5px solid #efe2a8}
+.ta-org-top{display:flex; align-items:center; gap:8px; min-width:0}
+.ta-org-top>b{font-size:14.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ta-role{font-size:11px; font-weight:700; color:var(--ink-soft); padding:2px 8px; border-radius:999px; background:#f7f0d2}
+.ta-plus{margin-left:auto; flex:none; font-size:13px; font-weight:800; padding:3px 10px; border-radius:999px; background:#2a1d04; color:#ffc300}
+.ta-jadwal{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.ta-jadwal span{font-size:12.5px; font-weight:700; padding:4px 9px; border-radius:8px; background:#fff8dc; border:1px solid #f4e7ad; font-variant-numeric:tabular-nums}
+.ta-jadwal em{font-size:12px; color:#b3261e}
+.ta-bar{display:flex; height:6px; margin-top:10px; border-radius:6px; background:#f4efdc; overflow:hidden}
+.ta-bar i{display:block; background:#d9c67a} .ta-bar u{display:block; background:#e0a800}
+.ta-total{display:flex; justify-content:space-between; gap:8px; margin-top:5px; font-size:11.5px; color:var(--ink-soft)}
+.ta-total b{color:var(--ink)}
+.tk-molor{width:100%; display:flex; align-items:center; justify-content:center; gap:6px; margin-top:8px}
+.molor-pilih{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0}
+.molor-pilih button{min-height:44px; border-radius:12px; border:1.5px solid #efe2a8; background:#fff; color:var(--ink); font:inherit; font-weight:700; cursor:pointer}
+.molor-pilih button.on{background:#2a1d04; border-color:#2a1d04; color:#ffc300}
+.molor-judul{font-size:12px; font-weight:800; color:var(--ink-soft); margin-bottom:6px}
+.molor-org{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:10px 12px; margin-bottom:8px; border-radius:12px; background:#fffbe9; border:1px solid #f4e7ad}
+.molor-org b{width:100%; font-size:14px}
+.molor-org span{font-size:13px; color:var(--ink-soft)}
+.molor-org strong{font-size:13.5px}
+.izin-wrap{display:flex; flex-wrap:wrap; gap:5px}
+.izin-chip{display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:700; line-height:1.4; background:#e6f4e8; color:#22663a}
+.izin-chip.no{background:#fde8e6; color:#a1201a}
+.izin-chip svg{width:12px; height:12px; flex:none}
+.izin-form{padding:12px; border:1.5px dashed #e8d58a; border-radius:14px; background:#fffbe9}
+.izin-form-judul{display:flex; align-items:center; gap:6px; font-weight:800; font-size:13.5px; margin-bottom:8px}
+.izin-form-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px}
+.ta-cara{margin-top:10px} .ta-cara summary{cursor:pointer; font-size:13px; font-weight:700; color:var(--ink-soft); padding:4px 0}
 .task-auto-res{margin-top:12px; padding-top:12px; border-top:1px dashed #e8d58a}
 .task-auto-ok{display:flex; gap:8px; align-items:flex-start; font-weight:700; font-size:13px; color:#2f7a3f}
 .task-auto-notes{margin:8px 0; padding-left:18px; font-size:13px; line-height:1.55; color:var(--ink)}
