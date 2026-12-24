@@ -10388,7 +10388,7 @@ function nvBicara(txt){
 function nvLayarStatus(){
   const e=document.getElementById('nvLayar'); if(!e||!NV) return;
   const on=!!NV.wake;
-  e.textContent=on?'Layar tetap menyala':'Layar bisa mati: matikan hemat baterai';
+  e.textContent=on?'':'Layar bisa mati: matikan hemat baterai';
   e.classList.toggle('mati',!on);
 }
 async function nvLayarNyala(){
@@ -10562,7 +10562,8 @@ function nvTampil(){
   if(NV.aktif) nvSet('nvDur',nvDur((Date.now()-NV.t0)/1000));
   const ins=nvEl('nvIns');
   if(ins) ins.style.setProperty('--p',(R&&R.total>0&&NV.sisaAda?Math.min(100,Math.max(0,(1-NV.sisa/R.total)*100)):0).toFixed(1)+'%');
-  if(R&&NV.langkah){ const nx=R.steps[NV.langkah.i+1]; nvSet('nvIns',nvInsHtml(NV.langkah.teks,nvJarak(NV.langkah.jarak),nx?nx.teks:'')); }
+  if(NV.aktif&&NV.sisaAda&&NV.sisa<=30) nvSet('nvIns',nvInsInfo('flag','Sudah sampai','Tekan Selesai'));
+  else if(R&&NV.langkah){ const nx=R.steps[NV.langkah.i+1]; nvSet('nvIns',nvInsHtml(NV.langkah.teks,nvJarak(NV.langkah.jarak),nx?nx.teks:'')); }
   else if(R&&NV.aktif) nvSet('nvIns',nvInsInfo('lurus','Lurus','Ikuti garis rute sampai tujuan'));
   else if(!R&&NV.sisaAda) nvSet('nvIns',nvInsInfo('lurus',nvJarak(NV.sisa),'Menuju tujuan (rute tidak tersedia, jarak lurus)'));
   else if(R) nvSet('nvIns',nvInsInfo('start','Siap','Tekan Mulai saat berangkat'));
@@ -10582,6 +10583,7 @@ function nvMulai(){
   const bk=nvEl('nvBtnKunci'); if(bk) bk.style.display='';
   if(nvKunciOtomatis()) nvKunci();
   const ob=nvEl('nvOffBox'); if(ob) ob.style.display='none';
+  const ka=nvEl('nvKunciAtur'); if(ka) ka.style.display='none';
   nvSet('nvBtnMulai',nvI(NV_P.stop)+' Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
   nvTampil();
 }
@@ -10735,10 +10737,7 @@ async function nvBuka(jobId){
       <div class="nv-fab">
         <button type="button" id="nvBtnPusat" class="on" onclick="nvPusat()" aria-label="Pusatkan peta ke posisi saya">${nvI(NV_P.fokus)}</button>
         <button type="button" id="nvBtnSuara" onclick="nvSuaraToggle()" aria-label="Suara menyala" aria-pressed="true">${nvI(NV_P.suaraOn)}</button>
-        <div class="nv-zoom">
-          <button type="button" onclick="nvZoom(1)" aria-label="Perbesar peta">${nvI(NV_P.plus)}</button>
-          <button type="button" onclick="nvZoom(-1)" aria-label="Perkecil peta">${nvI(NV_P.minus)}</button>
-        </div>
+        <button type="button" id="nvBtnKunci" style="display:none" onclick="nvKunci()" aria-label="Kunci sentuhan sekarang">${nvI(NV_P.kunci)}</button>
       </div>
     </div>
     <div class="nv-bot">
@@ -10751,14 +10750,13 @@ async function nvBuka(jobId){
         </div>
       </div>
       ${riwayat?`<div class="nv-last">${nvI(NV_P.jam)}<span>Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</span></div>`:''}
-      <div class="nv-kunci-atur">
-        <label><input type="checkbox" ${nvKunciOtomatis()?'checked':''} onchange="nvKunciSetel(this.checked)"><span>Kunci sentuhan saat jalan</span></label>
-        <button type="button" class="btn btn-outline" id="nvBtnKunci" style="display:none" onclick="nvKunci()">Kunci sekarang</button>
+      <div class="nv-kunci-atur" id="nvKunciAtur">
+        <label><input type="checkbox" ${nvKunciOtomatis()?'checked':''} onchange="nvKunciSetel(this.checked)"><span>Kunci layar otomatis saat Mulai</span></label>
       </div>
       <div class="nv-off" id="nvOffBox"><div id="nvOffInfo"></div><button type="button" class="btn btn-outline" id="nvBtnOff" onclick="nvTombolOffline()">Siapkan</button></div>
       <div class="nv-btns">
         <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">${nvI(NV_P.play)} Mulai</button>
-        <button type="button" class="btn btn-outline nv-alt" onclick="nvGMaps()">${nvI(NV_P.pin)} Google Maps</button>
+        <button type="button" class="btn btn-outline nv-alt" onclick="nvGMaps()">${nvI(NV_P.pin)} Maps</button>
       </div>
     </div>
     <div class="nv-sum" id="nvSum" style="display:none"></div>`;
@@ -22157,6 +22155,7 @@ const CHANGELOG = [
     tanggal: '24 Desember 2026',
     items: [
       { kategori: 'Fitur', teks: 'Navigasi Motor: setelah menekan Mulai, layar bisa dikunci supaya sentuhan di saku atau tas diabaikan. Geser tombol untuk membuka. Bisa dinyalakan atau dimatikan.' },
+      { kategori: 'Peningkatan', teks: 'Layar Navigasi Motor disederhanakan: kunci sentuhan jadi satu tombol gembok di peta.' },
       { kategori: 'Peningkatan', teks: 'Layar dijaga tetap menyala selama Navigasi Motor terbuka, dengan keterangan statusnya.' },
       { kategori: 'Fitur', teks: 'Selesai navigasi, Admin bisa langsung memperbarui titik lokasi acara yang kurang tepat. Akun Tim bisa menyalin titiknya untuk dikirim ke Admin.' }
     ]
@@ -30133,6 +30132,12 @@ body.nv-open{overflow:hidden}
 /* ringkasan perjalanan */
 .nv-layar{margin-left:auto; font-size:11px; font-weight:700; color:#2f7a3f; text-align:right}
 .nv-layar.mati{color:#b3261e}
+.nv-ov .nv-judul .nv-layar:empty{display:none}
+.nv-ov .nv-ins{min-height:0; padding:10px 12px 13px}
+.nv-ov .nv-ic{width:46px; height:46px; border-radius:14px; font-size:28px}
+.nv-ov .nv-btns{display:flex; gap:10px}
+.nv-ov .nv-btns .nv-main{flex:1}
+.nv-ov .nv-btns .nv-alt{flex:0 0 auto; width:auto; padding-left:18px; padding-right:18px}
 .nv-kunci-atur{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px}
 .nv-kunci-atur label{display:flex; align-items:center; gap:10px; margin:0; font-size:14px; font-weight:700; color:#2a1d04}
 .nv-kunci-atur input{width:20px; height:20px; margin:0; accent-color:#e0a800}
