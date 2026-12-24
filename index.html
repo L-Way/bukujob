@@ -10383,8 +10383,28 @@ function nvBicara(txt){
   if(!NV||!NV.suara||!('speechSynthesis' in window)) return;
   try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(txt); u.lang='id-ID'; u.rate=1; speechSynthesis.speak(u); }catch(e){}
 }
+// Menahan layar tetap menyala selama Navigasi Motor terbuka. Sistem HP bisa melepasnya
+// (hemat baterai, pindah aplikasi), jadi diminta ulang otomatis dan statusnya ditampilkan.
+function nvLayarStatus(){
+  const e=document.getElementById('nvLayar'); if(!e||!NV) return;
+  const on=!!NV.wake;
+  e.textContent=on?'Layar tetap menyala':'Layar bisa mati: matikan hemat baterai';
+  e.classList.toggle('mati',!on);
+}
 async function nvLayarNyala(){
-  try{ if('wakeLock' in navigator && !NV.wake){ NV.wake=await navigator.wakeLock.request('screen'); NV.wake.addEventListener('release',()=>{ if(NV) NV.wake=null; }); } }catch(e){}
+  const sesi=NV;
+  if(!sesi||sesi.wake||sesi.mintaWake||document.visibilityState!=='visible') return;
+  sesi.mintaWake=true;
+  try{
+    if('wakeLock' in navigator){
+      const w=await navigator.wakeLock.request('screen');
+      if(NV!==sesi){ w.release(); return; }   // navigasi sudah ditutup
+      sesi.wake=w;
+      w.addEventListener('release',()=>{ if(NV===sesi){ sesi.wake=null; nvLayarStatus(); setTimeout(nvLayarNyala,1000); } });
+    }
+  }catch(e){}
+  finally{ sesi.mintaWake=false; }
+  nvLayarStatus();
 }
 function nvEl(id){ return document.getElementById(id); }
 function nvSet(id,html){ const e=nvEl(id); if(e) e.innerHTML=html; }
@@ -10411,6 +10431,7 @@ const NV_P={
   play:'<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/>',
   cloud:'<path d="M7 18a5 5 0 0 1-.5-9.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>',
+  kunci:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   cloudOk:'<path d="M7 18a5 5 0 0 1-.5-9.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z"/><path d="M9 13.5l2 2 4-4"/>'
 };
 function nvI(p,cls,attr){ return '<svg class="nv-svg'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(attr?' '+attr:'')+'>'+p+'</svg>'; }
@@ -10456,7 +10477,7 @@ function nvPetaMuat(){
     NV.map=L.map('nvMap',{zoomControl:false,attributionControl:false}).setView([NV.tujuan.lat,NV.tujuan.lng],15);
     L.control.attribution({prefix:false,position:'bottomleft'}).addAttribution('&copy; OpenStreetMap').addTo(NV.map);
     nvLapisanPeta().addTo(NV.map);
-    L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'<svg viewBox="0 0 32 40" width="32" height="40" aria-hidden="true"><path d="M16 39C16 39 3 24 3 15a13 13 0 0 1 26 0c0 9-13 24-13 24z" fill="#2a1d04"/><circle cx="16" cy="15" r="6.5" fill="#ffc300"/></svg>',iconSize:[32,40],iconAnchor:[16,38]})}).addTo(NV.map);
+    NV.mkTujuan=L.marker([NV.tujuan.lat,NV.tujuan.lng],{icon:L.divIcon({className:'nv-pin',html:'<svg viewBox="0 0 32 40" width="32" height="40" aria-hidden="true"><path d="M16 39C16 39 3 24 3 15a13 13 0 0 1 26 0c0 9-13 24-13 24z" fill="#2a1d04"/><circle cx="16" cy="15" r="6.5" fill="#ffc300"/></svg>',iconSize:[32,40],iconAnchor:[16,38]})}).addTo(NV.map);
     NV.map.on('dragstart',()=>{ NV.ikuti=false; nvFabUpdate(); });
     nvGambarRute();
   }catch(e){ NV.map=null; }
@@ -10558,10 +10579,80 @@ function nvMulai(){
   try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.lang='id-ID'; speechSynthesis.speak(u); } }catch(e){}
   nvBicara('Perjalanan dimulai. Hati-hati di jalan.');
   NV.drafTimer=setInterval(nvDraft,10000);
+  const bk=nvEl('nvBtnKunci'); if(bk) bk.style.display='';
+  if(nvKunciOtomatis()) nvKunci();
   const ob=nvEl('nvOffBox'); if(ob) ob.style.display='none';
   nvSet('nvBtnMulai',nvI(NV_P.stop)+' Selesai'); const b=nvEl('nvBtnMulai'); if(b) b.classList.add('stop');
   nvTampil();
 }
+/* ---- Perlindungan sentuhan (HP di saku / tas) ---- */
+const NV_KUNCI_KEY='kaoneMotret_navKunciOtomatis_v1';
+function nvKunciOtomatis(){ try{ return localStorage.getItem(NV_KUNCI_KEY)!=='0'; }catch(e){ return true; } }
+function nvKunciSetel(on){
+  try{ localStorage.setItem(NV_KUNCI_KEY,on?'1':'0'); }catch(e){}
+  if(!on) nvBukaKunci(true);
+  toast(on?'Sentuhan akan dikunci saat navigasi':'Perlindungan sentuhan dimatikan');
+  if(on && NV && NV.aktif) nvKunci();
+}
+function nvKunci(){
+  if(!NV||nvEl('nvKunci')) return;
+  const el=document.createElement('div'); el.id='nvKunci'; el.className='nv-kunci';
+  el.innerHTML=`<div class="nv-kunci-panel"><div class="nv-geser"><em>Terkunci · geser untuk membuka</em><button type="button" aria-label="Geser ke kanan atau tekan panah kanan untuk membuka kunci">${nvI(NV_P.kunci)}</button></div></div>`;
+  const jalur=el.querySelector('.nv-geser'), knob=jalur.querySelector('button');
+  let x0=null, dx=0;
+  const maks=()=>jalur.clientWidth-knob.offsetWidth-8;
+  const pindah=v=>{ dx=v; knob.style.transform=`translateX(${v}px)`; };
+  knob.addEventListener('pointerdown',e=>{ x0=e.clientX; try{ knob.setPointerCapture(e.pointerId); }catch(_){} });
+  knob.addEventListener('pointermove',e=>{ if(x0!==null) pindah(Math.max(0,Math.min(maks(),e.clientX-x0))); });
+  knob.addEventListener('pointerup',()=>{ if(x0===null) return; x0=null; if(dx>=maks()*0.95) nvBukaKunci(); else pindah(0); });
+  knob.addEventListener('pointercancel',()=>{ x0=null; pindah(0); });
+  knob.addEventListener('keydown',e=>{ if(e.key==='ArrowRight') nvBukaKunci(); });
+  ['touchmove','wheel','contextmenu'].forEach(n=>el.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+  nvEl('nvOv').appendChild(el);
+  if(document.activeElement) document.activeElement.blur();
+}
+function nvBukaKunci(diam){ const el=nvEl('nvKunci'); if(!el) return; el.remove(); if(!diam) toast('Layar dibuka'); }
+
+/* ---- Perbarui titik lokasi acara setelah perjalanan ---- */
+function nvLokasiHtml(){
+  const pos=NV.pos, beda=pos?nvHav(pos,NV.tujuan):null;
+  return `<div class="nv-lok" id="nvLok">
+    <div class="nv-lok-h">${nvI(NV_P.pin)}<div><b>Titik lokasi acara sudah benar?</b><small>${beda===null?'Posisi GPS belum terbaca.':`Posisi Anda ${nvJarak(beda)} dari titik di job (akurasi GPS ±${Math.round(pos.acc)} m).`}</small></div></div>
+    <button type="button" class="btn btn-outline" onclick="nvPakaiPosisi()">Pakai posisi saya sekarang</button>
+    <details><summary>Tempel link Maps atau koordinat</summary>
+      <div class="nv-lok-row"><input type="text" id="nvLokInput" placeholder="1.458931, 99.644069" autocomplete="off"><button type="button" class="btn btn-outline" onclick="nvPakaiTempel()">Pakai</button></div>
+    </details>
+  </div>`;
+}
+function nvPakaiPosisi(){
+  const p=NV&&NV.pos;
+  if(!p){ toast('Posisi GPS belum terbaca.'); return; }
+  if(p.acc>50){ toast(`GPS belum akurat (±${Math.round(p.acc)} m). Tunggu sebentar di tempat terbuka.`); return; }
+  nvUbahTujuan({lat:p.lat,lng:p.lng});
+}
+function nvPakaiTempel(){
+  const v=(nvEl('nvLokInput')||{}).value||'';
+  if(isShortMapsLink(v)){ toast('Link pendek tidak bisa dibaca. Buka linknya, lalu salin koordinatnya.'); return; }
+  const c=parseMapsAntar(v);
+  if(!c){ toast('Koordinat tidak terbaca. Contoh: 1.458931, 99.644069'); return; }
+  nvUbahTujuan(c);
+}
+function nvUbahTujuan(c){
+  const j=jobs.find(x=>String(x.id)===String(NV.job.id)); if(!j){ toast('Job tidak ditemukan'); return; }
+  const teks=`${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`, link=`https://www.google.com/maps?q=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`;
+  // Akun Tim tidak boleh mengubah data job (tidak ikut tersinkron), jadi titiknya disalin untuk dikirim ke Admin.
+  if(!isAdmin()){ copyToClipboard(`Titik lokasi yang benar untuk ${NV.judul}: ${teks}\n${link}`, 'Titik disalin. Kirim ke Admin untuk diperbarui.'); return; }
+  if(!confirm(`Ganti titik lokasi acara ${j.namaKlien||''}?\n\nTitik baru: ${teks}\nBergeser ${nvJarak(nvHav(c,NV.tujuan))} dari titik lama.`)) return;
+  j.koordinat=teks; j.linkMaps=link; j.updatedAt=Date.now();
+  saveJobs();
+  NV.job=j; NV.tujuan=c; NV.rute=null;
+  // rute & peta offline lama mengarah ke titik yang salah
+  try{ const r=JSON.parse(localStorage.getItem(NV_RUTE_KEY)||'{}'); delete r[j.id]; localStorage.setItem(NV_RUTE_KEY,JSON.stringify(r)); }catch(e){}
+  const m=nvOffMeta(); delete m[j.id]; nvOffSimpanMeta(m);
+  if(NV.mkTujuan) NV.mkTujuan.setLatLng([c.lat,c.lng]);
+  nvSet('nvLok',`<div class="nv-lok-h ok">${nvI(NV_P.flag)}<div><b>Titik lokasi diperbarui</b><small>${teks}</small></div></div>`);
+}
+
 function nvTombolUtama(){ if(NV.aktif) nvSelesai(false); else nvMulai(); }
 function nvSelesai(tiba){
   if(!NV||!NV.aktif) return;
@@ -10589,6 +10680,7 @@ function nvRingkasan(){
       <div><span>Berangkat</span><b>${nvJamStr(NV.t0)}</b></div>
       <div><span>${s.sampai?'Tiba':'Selesai'}</span><b>${nvJamStr(NV.tibaWaktu)}</b></div>
     </div>
+    ${nvLokasiHtml()}
     <div class="nv-sum-btns">
       <button type="button" class="btn btn-primary" onclick="nvSimpan()">Simpan ke Job</button>
       <button type="button" class="btn btn-outline" onclick="nvBuang()">Buang</button>
@@ -10618,7 +10710,7 @@ function nvTutup(paksa){
   if(!NV) return;
   if(NV.aktif && !paksa){ if(confirm('Perjalanan masih berjalan. Akhiri sekarang dan lihat ringkasan?')) nvSelesai(false); return; }
   if(NV.watch!==null&&NV.watch!==undefined) navigator.geolocation.clearWatch(NV.watch);
-  clearInterval(NV.drafTimer); try{ if(NV.wake) NV.wake.release(); }catch(e){}
+  clearInterval(NV.drafTimer); clearInterval(NV.wakeTimer); const wl=NV.wake; NV.wake=null; try{ if(wl) wl.release().catch(()=>{}); }catch(e){}
   try{ speechSynthesis.cancel(); }catch(e){}
   try{ if(NV.map) NV.map.remove(); }catch(e){}
   document.removeEventListener('visibilitychange',nvVisibel);
@@ -10637,7 +10729,7 @@ async function nvBuka(jobId){
   const ov=document.createElement('div'); ov.id='nvOv'; ov.className='nv-ov';
   ov.innerHTML=`
     <div class="nv-top"><div class="nv-ins" id="nvIns">${nvInsInfo('wait','Menunggu GPS','Mencari sinyal satelit...')}</div><button type="button" class="nv-x" onclick="nvTutup()" aria-label="Tutup">${nvI(NV_P.x)}</button></div>
-    <div class="nv-judul"><span class="nv-chip">${nvI(NV_P.pin)}<span class="t">${escapeHtml(NV.judul)}</span></span><span class="nv-gps" id="nvGps"></span></div>
+    <div class="nv-judul"><span class="nv-chip">${nvI(NV_P.pin)}<span class="t">${escapeHtml(NV.judul)}</span></span><span class="nv-layar" id="nvLayar"></span><span class="nv-gps" id="nvGps"></span></div>
     <div class="nv-mapwrap">
       <div class="nv-map" id="nvMap"><div class="nv-nomap">Peta sedang dimuat. Kecepatan dan jarak tetap dihitung dari GPS.</div></div>
       <div class="nv-fab">
@@ -10659,6 +10751,10 @@ async function nvBuka(jobId){
         </div>
       </div>
       ${riwayat?`<div class="nv-last">${nvI(NV_P.jam)}<span>Perjalanan terakhir: ${String(riwayat.jarakKm).replace('.',',')} km, ${riwayat.durMenit} mnt, rata-rata ${Math.round(riwayat.rataKmj)} km/j</span></div>`:''}
+      <div class="nv-kunci-atur">
+        <label><input type="checkbox" ${nvKunciOtomatis()?'checked':''} onchange="nvKunciSetel(this.checked)"><span>Kunci sentuhan saat jalan</span></label>
+        <button type="button" class="btn btn-outline" id="nvBtnKunci" style="display:none" onclick="nvKunci()">Kunci sekarang</button>
+      </div>
       <div class="nv-off" id="nvOffBox"><div id="nvOffInfo"></div><button type="button" class="btn btn-outline" id="nvBtnOff" onclick="nvTombolOffline()">Siapkan</button></div>
       <div class="nv-btns">
         <button type="button" class="btn btn-primary nv-main" id="nvBtnMulai" onclick="nvTombolUtama()">${nvI(NV_P.play)} Mulai</button>
@@ -10669,6 +10765,8 @@ async function nvBuka(jobId){
   document.body.appendChild(ov); document.body.classList.add('nv-open');
   document.addEventListener('visibilitychange',nvVisibel);
   nvLayarNyala(); nvOffStatus(); nvSuaraUI();
+  NV.wakeTimer=setInterval(nvLayarNyala,15000);
+  ov.addEventListener('pointerdown',nvLayarNyala);
   // GPS langsung dinyalakan supaya posisi terlihat sebelum Mulai
   NV.watch=navigator.geolocation.watchPosition(nvPosisi,err=>{
     nvSet('nvGps',err&&err.code===1?'Izin lokasi ditolak':'GPS belum dapat sinyal');
@@ -22048,12 +22146,21 @@ function downloadRekapImage(){
    jadi mereka tidak akan tahu ada pembaruan. Jangan pernah melewatkan
    langkah ini walaupun perubahannya terasa sepele.
 ========================================================= */
-const APP_VERSION = '1.40.4'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
+const APP_VERSION = '1.41.0'; // ⚠️ naikkan tiap ada perubahan - lihat catatan wajib di atas
 // Setiap item changelog berbentuk { kategori, teks }. Kategori yang dipakai konsisten
 // di seluruh riwayat: 'Fitur' (hal baru), 'Perbaikan' (bugfix), 'Peningkatan' (penyempurnaan
 // dari yang sudah ada). Kategori lain boleh dipakai kalau memang perlu - tampilannya akan
 // otomatis jatuh ke gaya netral (lihat .cat-lainnya di CSS).
 const CHANGELOG = [
+  {
+    version: '1.41.0',
+    tanggal: '24 Desember 2026',
+    items: [
+      { kategori: 'Fitur', teks: 'Navigasi Motor: setelah menekan Mulai, layar bisa dikunci supaya sentuhan di saku atau tas diabaikan. Geser tombol untuk membuka. Bisa dinyalakan atau dimatikan.' },
+      { kategori: 'Peningkatan', teks: 'Layar dijaga tetap menyala selama Navigasi Motor terbuka, dengan keterangan statusnya.' },
+      { kategori: 'Fitur', teks: 'Selesai navigasi, Admin bisa langsung memperbarui titik lokasi acara yang kurang tepat. Akun Tim bisa menyalin titiknya untuk dikirim ke Admin.' }
+    ]
+  },
   {
     version: '1.40.4',
     tanggal: '23 Desember 2026',
@@ -30024,6 +30131,25 @@ body.nv-open{overflow:hidden}
 @keyframes nvNaik{from{transform:translateY(40px); opacity:0} to{transform:none; opacity:1}}
 
 /* ringkasan perjalanan */
+.nv-layar{margin-left:auto; font-size:11px; font-weight:700; color:#2f7a3f; text-align:right}
+.nv-layar.mati{color:#b3261e}
+.nv-kunci-atur{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px}
+.nv-kunci-atur label{display:flex; align-items:center; gap:10px; margin:0; font-size:14px; font-weight:700; color:#2a1d04}
+.nv-kunci-atur input{width:20px; height:20px; margin:0; accent-color:#e0a800}
+.nv-kunci{position:absolute; inset:0; z-index:30; display:flex; align-items:flex-end; justify-content:center; touch-action:none; user-select:none; -webkit-user-select:none}
+.nv-kunci-panel{width:100%; max-width:520px; box-sizing:border-box; background:#2a1d04; color:#fff; border-radius:24px 24px 0 0; padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+.nv-geser{position:relative; height:64px; border-radius:999px; background:rgba(255,255,255,.14)}
+.nv-geser em{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding-left:48px; font-style:normal; font-size:13px; font-weight:700}
+.nv-geser button{position:absolute; left:4px; top:4px; width:56px; height:56px; border:0; border-radius:50%; background:#ffc300; color:#2a1d04; font-size:26px; display:flex; align-items:center; justify-content:center; touch-action:none; cursor:grab}
+.nv-lok{margin:12px 0; padding:12px; border:1.5px solid #efe2a8; border-radius:16px; background:#fffbe9; display:grid; gap:8px}
+.nv-lok-h{display:flex; gap:10px; align-items:flex-start; font-size:14px}
+.nv-lok-h .nv-svg{font-size:22px; color:#a87f00}
+.nv-lok-h small{display:block; font-size:12px; color:#6b5a2a; margin-top:2px}
+.nv-lok-h.ok .nv-svg{color:#2f7a3f}
+.nv-lok summary{font-size:13px; font-weight:700; cursor:pointer; min-height:32px; display:flex; align-items:center}
+.nv-lok-row{display:flex; gap:8px; margin-top:6px}
+.nv-lok-row input{flex:1; min-width:0}
+.nv-sum .nv-sum-card{max-height:100%; overflow-y:auto; box-sizing:border-box}
 .nv-sum{position:absolute; inset:0; z-index:5; background:rgba(42,29,4,.55); display:flex; align-items:flex-end; justify-content:center; backdrop-filter:blur(2px)}
 .nv-sum-card{position:relative; width:100%; max-width:520px; background:#fff; border-radius:26px 26px 0 0; padding:22px 16px calc(16px + env(safe-area-inset-bottom,0px)); box-shadow:0 -10px 30px rgba(0,0,0,.25); animation:nvNaik .35s cubic-bezier(.16,1,.3,1) both}
 .nv-sum-card::before{content:""; position:absolute; top:8px; left:50%; width:38px; height:4px; margin-left:-19px; border-radius:4px; background:#e8d58a}
